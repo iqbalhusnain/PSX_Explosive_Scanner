@@ -31,15 +31,18 @@ class Settings:
     min_liquidity_value: float
     max_stale_days: int
     workers: int
+    history_dir: str | None = None
 
 
 def load_settings() -> Settings:
     _load_dotenv()
     data_dir = os.environ.get("SCANNER_DATA_DIR", "").strip() or None
+    history_dir = os.environ.get("SCANNER_HISTORY_DIR", "").strip() or None
     return Settings(
         data_dir=data_dir,
         output_dir=os.environ.get("SCANNER_OUTPUT_DIR", "explosive_scan_output"),
         min_liquidity_value=float(os.environ.get("SCANNER_MIN_LIQUIDITY_VALUE", "10000000")),
         max_stale_days=int(os.environ.get("SCANNER_MAX_STALE_DAYS", "3")),
         workers=int(os.environ.get("SCANNER_WORKERS", "12")),
+        history_dir=history_dir,
     )

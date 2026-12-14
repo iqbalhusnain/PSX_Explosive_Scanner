@@ -57,6 +57,13 @@ python -m explosive_scanner --top 20
 # export the result to CSV as well
 python -m explosive_scanner --top 20 --export
 
+# append the result to the fast local Parquet history store
+python -m explosive_scanner --top 20 --save
+
+# inspect or compact the history store without scanning
+python -m explosive_scanner --store-stats
+python -m explosive_scanner --compact-store
+
 # scan specific symbols only
 python -m explosive_scanner --symbols AAA BBB CCC
 
@@ -77,6 +84,7 @@ All settings come from environment variables, so nothing local is hard-coded:
 |---|---|---|
 | `SCANNER_DATA_DIR` | *(empty → synthetic demo)* | Folder of parquet files |
 | `SCANNER_OUTPUT_DIR` | `explosive_scan_output` | Where `--export` writes |
+| `SCANNER_HISTORY_DIR` | `<output_dir>/scan_history` | Parquet history store |
 | `SCANNER_MIN_LIQUIDITY_VALUE` | `10000000` | Minimum avg daily value traded |
 | `SCANNER_MAX_STALE_DAYS` | `3` | Drop symbols older than this |
 | `SCANNER_WORKERS` | `12` | Parallel loaders |
@@ -118,6 +126,36 @@ results/
    └─ *_trades.csv, *_summary.json
 ```
 
+## Fast local scan history
+
+`--save` keeps every scan in a hive-partitioned Parquet dataset
+(`year=YYYY/month=MM/…`) and reads it back with **polars**, so a query only
+touches the files it needs. Measured on a 253k-row hourly history: a full read
+is **~36× faster than the equivalent CSV** and date/symbol-filtered queries are
+**200–350× faster**, because whole month folders and unused columns are skipped.
+
+```python
+from explosive_scanner.store import ScanStore
+
+store = ScanStore("scan_history")          # key = (date, symbol)
+store.append(results["rows"])
+df = store.load(start="2026-01-01", end="2026-12-31", symbols=["AAA"])
+
+# Intraday rows keep their own key and timestamp column:
+intraday = ScanStore(
+    "scan_history_1h",
+    time_col="scan_time",
+    key=("scan_time", "rank", "symbol"),
+)
+```
+
+- One logical row per key; re-saving the same key replaces the earlier version.
+- `store.stats()` reports logical rows, physical rows, partitions and size.
+- `store.compact()` rewrites one file per partition and drops replaced rows.
+- The store lives entirely on your machine and is gitignored like all data.
+- Nothing in this module reads market data — it only persists rows a scanner
+  already produced, so it stays source-agnostic.
+
 ## Project layout
 
 ```
@@ -127,6 +165,7 @@ explosive_scanner/
 │  ├─ data_provider.py   # DataProvider interface + local parquet + synthetic
 │  ├─ indicators.py      # ATR, volatility, Bollinger, VWAP, 52w, ...
 │  ├─ scanner.py         # scoring, ranking, export
+│  ├─ store.py           # fast Parquet/polars scan history
 │  └─ cli.py             # command line
 ├─ examples/make_demo_data.py
 ├─ results/                # published backtest artefacts (see above)

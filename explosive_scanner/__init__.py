@@ -5,6 +5,7 @@ __version__ = "1.0.0"
 from .config import Settings, load_settings
 from .data_provider import DataProvider, LocalParquetProvider, SyntheticProvider
 from .scanner import run_scanner, export_results
+from .store import ScanStore, ScanStoreError
 
 __all__ = [
     "Settings",
@@ -14,4 +15,6 @@ __all__ = [
     "SyntheticProvider",
     "run_scanner",
     "export_results",
+    "ScanStore",
+    "ScanStoreError",
 ]
