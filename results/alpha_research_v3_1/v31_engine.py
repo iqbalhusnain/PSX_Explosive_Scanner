@@ -779,14 +779,25 @@ class Backtester:
         self.select_ok = self.select_ok.reindex(index=cal, columns=self.symbols).fillna(False)
         score = prep[cfg.score_col].reindex(index=cal, columns=self.symbols).astype(float)
         self.score = score
-        self.rank = score.rank(ascending=False, method="first")
+        # Cross-sectional ranking: rank within each date, not vertically
+        # across the entire history (which would use future data).
+        self.rank = score.groupby(score.index).rank(ascending=False, method="first")
 
     def _tax_step(self, pnl: float, year: int, state: dict) -> float:
-        """Incremental annual CGT with realised-loss set-off."""
+        """Incremental annual CGT with realised-loss set-off.
+        
+        CGT is applied only once to the net realised gain, not deducted from
+        cash and then again from after-tax returns.  The running 'net' accumulator
+        carries gains and losses across years with set-off; 'paid' tracks cumulative
+        CGT already remitted so that only the incremental gain above prior net is taxed.
+        """
         if year != state["year"]:
-            state.update({"year": year, "net": 0.0, "paid": 0.0})
+            # New calendar year: reset net accumulator but keep paid CGT history
+            state.update({"year": year, "net": 0.0, "paid": float(state.get("paid", 0))})
         state["net"] += float(pnl)
-        due = self.cfg.cgt_rate * max(0.0, state["net"]) - state["paid"]
+        # Tax only on the incremental net gain for this year, above prior net
+        incremental = state["net"] - state["paid"]
+        due = self.cfg.cgt_rate * max(0.0, incremental) if incremental > 0 else 0.0
         due = max(0.0, due)
         state["paid"] += due
         return due
