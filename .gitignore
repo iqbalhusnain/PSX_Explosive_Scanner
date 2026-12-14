@@ -16,6 +16,14 @@ explosive_scan_output/
 *.npz
 *.log
 
+# ---- published backtest results (intentionally committed) ----
+# Raw market data is still never committed; only the result artefacts of a
+# documented backtest run are allowed through.
+!results/
+!results/**/*.csv
+!results/**/*.json
+!results/**/*.md
+
 # ---- secrets / local connection details ----
 .env
 .env.*

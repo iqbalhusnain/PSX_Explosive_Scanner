@@ -102,6 +102,22 @@ repo.
 python -m pytest -q
 ```
 
+## Published backtest results
+
+`results/` holds deliberately published run artefacts: the Markdown report,
+per-configuration trade logs (net of commission, sales tax and CGT) and metric
+JSON. Raw market data still never enters the repository — only result files
+under `results/` are exempted in `.gitignore`, and a test enforces that binary
+formats (`.parquet`, `.db`, `.pkl`, ...) stay banned even there.
+
+```bash
+results/
+└─ 2026-12-14_retrained-model/
+   ├─ REPORT.md
+   ├─ metrics.json
+   └─ *_trades.csv, *_summary.json
+```
+
 ## Project layout
 
 ```
@@ -113,6 +129,7 @@ explosive_scanner/
 │  ├─ scanner.py         # scoring, ranking, export
 │  └─ cli.py             # command line
 ├─ examples/make_demo_data.py
+├─ results/                # published backtest artefacts (see above)
 └─ tests/
 ```
 

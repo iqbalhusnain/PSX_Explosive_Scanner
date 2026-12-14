@@ -1,0 +1,46 @@
+{
+  "n_trades": 650,
+  "n_closed": 325,
+  "total_pnl": -1426478.33,
+  "total_pnl_pct": -142.6478,
+  "total_costs": 1670552.82,
+  "net_pnl": -3097031.15,
+  "net_pnl_pct": -309.7031,
+  "net_win_rate": 34.15,
+  "win_rate": 37.54,
+  "avg_pnl": -4389.16,
+  "n_sl": 183,
+  "n_tp": 103,
+  "n_time": 38,
+  "total_pnl_pct_cap": -142.648,
+  "net_pnl_pct_cap": -309.703,
+  "total_costs_pct_cap": 167.055,
+  "win_rate_pct": 37.54,
+  "avg_pct": -0.878,
+  "median_pct": -3.0,
+  "best_pct": 20.78,
+  "worst_pct": -18.36,
+  "profit_factor": 0.705,
+  "final_equity": -426478.33,
+  "max_dd_pct": 141.0,
+  "concentration_top5_pct_of_pnl": null,
+  "by_year": {
+    "2026": {
+      "trades": 325,
+      "pnl": -1426478.33
+    }
+  },
+  "seconds": 130.1,
+  "config": {
+    "start": "2026-07-01",
+    "end": "2026-12-14",
+    "sl": 3.0,
+    "tp": 5.0,
+    "hold": 10,
+    "train_end": "2026-06-30",
+    "tf": "1h",
+    "top_n": 50,
+    "max_open": 2,
+    "fill": "realistic"
+  }
+}

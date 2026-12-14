@@ -1,0 +1,50 @@
+{
+  "n_trades": 1456,
+  "n_closed": 728,
+  "total_pnl": -1558957.61,
+  "total_pnl_pct": -155.8958,
+  "total_costs": 4101803.49,
+  "net_pnl": -5660761.1,
+  "net_pnl_pct": -566.0761,
+  "net_win_rate": 36.54,
+  "win_rate": 39.29,
+  "avg_pnl": -2141.43,
+  "n_sl": 409,
+  "n_tp": 250,
+  "n_time": 68,
+  "total_pnl_pct_cap": -155.896,
+  "net_pnl_pct_cap": -566.076,
+  "total_costs_pct_cap": 410.18,
+  "win_rate_pct": 39.29,
+  "avg_pct": -0.428,
+  "median_pct": -3.0,
+  "best_pct": 23.2,
+  "worst_pct": -18.99,
+  "profit_factor": 0.845,
+  "final_equity": -558957.61,
+  "max_dd_pct": 142.18,
+  "concentration_top5_pct_of_pnl": null,
+  "by_year": {
+    "2025": {
+      "trades": 58,
+      "pnl": 295942.0
+    },
+    "2026": {
+      "trades": 670,
+      "pnl": -1854899.61
+    }
+  },
+  "seconds": 100.9,
+  "config": {
+    "start": "2025-10-20",
+    "end": "2026-12-14",
+    "sl": 3.0,
+    "tp": 5.0,
+    "hold": 10,
+    "train_end": null,
+    "tf": "1h",
+    "top_n": 50,
+    "max_open": 2,
+    "fill": "realistic"
+  }
+}

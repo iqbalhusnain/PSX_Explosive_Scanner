@@ -1,0 +1,138 @@
+{
+  "A_insample_sl3_tp5_h10": {
+    "n": 728,
+    "win": 36.54,
+    "avg_net_pct": -1.555,
+    "avg_gross_pct": -0.428,
+    "avg_cost_pct": 1.127,
+    "median_net_pct": -3.34,
+    "pf": 0.522,
+    "net": -5660761.0,
+    "costs": 4101803.0,
+    "gross": -1558958.0,
+    "max_dd": 101.9,
+    "ruin_at": 157,
+    "ruin_date": "2026-02-20",
+    "ruin_equity": -24468.0,
+    "sl": 409,
+    "sl_median": -3.18,
+    "sl_worst": -18.98,
+    "tp": 250,
+    "tp_median": 5.0,
+    "time": 68,
+    "eod": 1,
+    "price_med": 22.12,
+    "pct_under_20": 47.3,
+    "bars_med": 3.0,
+    "by_year": {
+      "2025": {
+        "n": 58,
+        "net": -170666.0
+      },
+      "2026": {
+        "n": 670,
+        "net": -5490095.0
+      }
+    }
+  },
+  "B_insample_sl3_noTP_h10": {
+    "n": 515,
+    "win": 27.38,
+    "avg_net_pct": -1.537,
+    "avg_gross_pct": -0.329,
+    "avg_cost_pct": 1.208,
+    "median_net_pct": -3.34,
+    "pf": 0.576,
+    "net": -3958172.0,
+    "costs": 3111116.0,
+    "gross": -847057.0,
+    "max_dd": 100.9,
+    "ruin_at": 126,
+    "ruin_date": "2026-03-03",
+    "ruin_equity": -10545.0,
+    "sl": 319,
+    "sl_median": -3.13,
+    "sl_worst": -18.98,
+    "tp": 0,
+    "tp_median": null,
+    "time": 195,
+    "eod": 1,
+    "price_med": 23.5,
+    "pct_under_20": 46.2,
+    "bars_med": 6.0,
+    "by_year": {
+      "2025": {
+        "n": 38,
+        "net": -94996.0
+      },
+      "2026": {
+        "n": 477,
+        "net": -3863177.0
+      }
+    }
+  },
+  "C_oos_wf_sl3_tp5_h10": {
+    "n": 325,
+    "win": 34.15,
+    "avg_net_pct": -1.906,
+    "avg_gross_pct": -0.878,
+    "avg_cost_pct": 1.028,
+    "median_net_pct": -3.34,
+    "pf": 0.445,
+    "net": -3097031.0,
+    "costs": 1670553.0,
+    "gross": -1426478.0,
+    "max_dd": 106.0,
+    "ruin_at": 162,
+    "ruin_date": "2026-09-25",
+    "ruin_equity": -61172.0,
+    "sl": 183,
+    "sl_median": -3.32,
+    "sl_worst": -18.34,
+    "tp": 103,
+    "tp_median": 5.0,
+    "time": 38,
+    "eod": 1,
+    "price_med": 29.04,
+    "pct_under_20": 35.1,
+    "bars_med": 4.0,
+    "by_year": {
+      "2026": {
+        "n": 325,
+        "net": -3097031.0
+      }
+    }
+  },
+  "D_oos_wf_sl3_noTP_h10": {
+    "n": 234,
+    "win": 26.5,
+    "avg_net_pct": -1.839,
+    "avg_gross_pct": -0.873,
+    "avg_cost_pct": 0.966,
+    "median_net_pct": -3.34,
+    "pf": 0.517,
+    "net": -2151779.0,
+    "costs": 1130368.0,
+    "gross": -1021411.0,
+    "max_dd": 101.4,
+    "ruin_at": 98,
+    "ruin_date": "2026-09-10",
+    "ruin_equity": -15034.0,
+    "sl": 142,
+    "sl_median": -3.28,
+    "sl_worst": -18.49,
+    "tp": 0,
+    "tp_median": null,
+    "time": 90,
+    "eod": 2,
+    "price_med": 29.77,
+    "pct_under_20": 31.2,
+    "bars_med": 7.0,
+    "by_year": {
+      "2026": {
+        "n": 234,
+        "net": -2151779.0
+      }
+    }
+  }
+}
