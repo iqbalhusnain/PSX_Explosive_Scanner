@@ -1,0 +1,20 @@
+{
+  "status": "PRE-REGISTERED - NOT APPROVED FOR LIVE CAPITAL",
+  "start_when": "after this protocol is signed off and a prospective data feed is live",
+  "duration_sessions": 126,
+  "capital": "notional paper capital only; no live orders",
+  "universe": "point-in-time eligible: >=250 bars, ADV20 >= Rs 25m, Raw Close >= Rs 20, volume > 0, not extreme, not next-open locked",
+  "candidate": "CONT_W30_X60_MONTHLY (frozen from configs/frozen_candidates.json; choice uses development data only)",
+  "signal": "donch_pos_252 cross-sectional rank; enter top 30, exit below rank 60 for 3 consecutive sessions",
+  "rebalance": "monthly on the first liquid session of each month; max half book replaced per review",
+  "min_hold": 20,
+  "max_hold": 999,
+  "trend_exit": "donch_pos_252 < 0.25",
+  "execution": "orders at next session open; no trades on limit-locked or halted names; partial fills logged",
+  "costs": "V1 cost model, 10 bps base half-spread; 20/40 bps stress recorded in parallel",
+  "benchmarks": ["equal-weight eligible universe", "ADV-weighted eligible universe", "factor-adjusted alpha"],
+  "metrics": ["net expectancy", "benchmark-adjusted return", "factor alpha", "Sharpe", "Sortino", "daily max drawdown", "turnover", "break-even cost", "95% CI", "ESS"],
+  "stopping_rule": "continue for 126 sessions regardless of P&L; no early stopping for profitability",
+  "go_live_gate": "prospective net excess t > 2, factor alpha t > 2, daily max DD < 20%, realised costs within 20% of model, and written approval",
+  "data_logging": "signal date, rank, order, intended fill, actual fill, price, cost, rejection reason, daily NAV"
+}

@@ -1,0 +1,7 @@
+experiment_id,phase,description,config,status,false_discovery_control,interpretation
+V3_SIGNAL_001,signal_research,"Pre-specified Donchian/control feature IC, decile and factor decomposition",configs/donchian.json,complete,BH-FDR over 15 pre-specified features,
+V3_PORT_001,continuous_portfolio,Frozen candidates compared with daily MTM and actual turnover costs,configs/frozen_candidates.json,complete,,
+V3_PORT_002,turnover_optimization,"72-cell buffer/rebalance/entry grid, all cells reported",configs/donchian.json,complete,,
+V3_PORT_003,parameter_robustness,"Donchian window x cost x liquidity surface, all cells reported",configs/donchian.json,complete,,
+V3_PORT_004,survivorship,Universe-definition sensitivity of the continuous portfolio,configs/frozen_candidates.json,complete,,
+V3_WF_001,walk_forward_diagnostic,Nested purged 5x3 walk-forward over frozen candidates; development data only,configs/walkforward_v3.json,complete,,"diagnostic, not untouched out-of-sample"

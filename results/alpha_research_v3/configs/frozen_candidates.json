@@ -1,0 +1,75 @@
+{
+  "frozen_at": "before nested walk-forward validation; all 2015-2026 data is development data",
+  "candidates": [
+    {
+      "id": "BASE_FIXED60_N10",
+      "type": "fixed_cohort",
+      "h": 60,
+      "n": 10,
+      "description": "V2 original fixed 60-session top-10 Donchian book"
+    },
+    {
+      "id": "BASE_FIXED60_N20",
+      "type": "fixed_cohort",
+      "h": 60,
+      "n": 20,
+      "description": "V2 original fixed 60-session top-20 Donchian book"
+    },
+    {
+      "id": "CONT_W20_X40_WEEKLY",
+      "type": "continuous",
+      "entry_n": 20,
+      "exit_rank": 40,
+      "rebalance": "weekly",
+      "min_hold": 20,
+      "max_hold": 252,
+      "buffer_days": 3,
+      "partial_rebalance": 1.0,
+      "vol_sizing": false,
+      "trend_exit_donch": 0.0,
+      "description": "Continuous top-20, exit below rank 40 for 3 days, weekly review"
+    },
+    {
+      "id": "CONT_W10_X40_MONTHLY",
+      "type": "continuous",
+      "entry_n": 10,
+      "exit_rank": 40,
+      "rebalance": "monthly",
+      "min_hold": 60,
+      "max_hold": 252,
+      "buffer_days": 3,
+      "partial_rebalance": 1.0,
+      "vol_sizing": false,
+      "trend_exit_donch": 0.25,
+      "description": "Lower-turnover top-10 with long minimum hold and trend exit"
+    },
+    {
+      "id": "CONT_W20_X60_BIWEEKLY_VOL",
+      "type": "continuous",
+      "entry_n": 20,
+      "exit_rank": 60,
+      "rebalance": "biweekly",
+      "min_hold": 20,
+      "max_hold": 252,
+      "buffer_days": 5,
+      "partial_rebalance": 0.5,
+      "vol_sizing": true,
+      "trend_exit_donch": 0.0,
+      "description": "Half-replacement, volatility-sized, wide exit rank"
+    },
+    {
+      "id": "CONT_W30_X60_MONTHLY",
+      "type": "continuous",
+      "entry_n": 30,
+      "exit_rank": 60,
+      "rebalance": "monthly",
+      "min_hold": 20,
+      "max_hold": 999,
+      "buffer_days": 3,
+      "partial_rebalance": 1.0,
+      "vol_sizing": false,
+      "trend_exit_donch": 0.0,
+      "description": "Broad top-30, low-turnover monthly portfolio"
+    }
+  ]
+}

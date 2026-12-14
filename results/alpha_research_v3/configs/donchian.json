@@ -1,0 +1,17 @@
+{
+  "horizons": [60],
+  "entry_n": [10, 20, 30],
+  "exit_rank": [20, 40, 60, 999],
+  "rebalance": ["daily", "weekly", "biweekly", "monthly"],
+  "min_hold": [0, 20, 60],
+  "max_hold": [120, 252, 999],
+  "partial_rebalance": [1.0, 0.5],
+  "vol_sizing": [false, true],
+  "liquidity_floor_m": [10, 25, 50],
+  "half_spread_bps": [10, 20, 40],
+  "trend_exit": {
+    "donch_pos_252_below": [0.0, 0.25, 0.5],
+    "dist_hi_252_below": [-0.10, -0.20]
+  },
+  "notes": "Research grid only. Every cell is reported, including failures."
+}

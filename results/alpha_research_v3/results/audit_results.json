@@ -1,0 +1,415 @@
+{
+  "cohort_count": {
+    "published": 23,
+    "selection_folds_sum": 20,
+    "block_reconciliation": {
+      "2": {
+        "test_days": 439,
+        "floor": 7,
+        "ceil": 8,
+        "equity_rows": 8,
+        "first": "2019-10-18",
+        "last": "2021-06-25"
+      },
+      "4": {
+        "test_days": 439,
+        "floor": 7,
+        "ceil": 8,
+        "equity_rows": 8,
+        "first": "2023-05-03",
+        "last": "2025-01-21"
+      },
+      "5": {
+        "test_days": 379,
+        "floor": 6,
+        "ceil": 7,
+        "equity_rows": 7,
+        "first": "2025-02-18",
+        "last": "2026-08-11"
+      }
+    },
+    "dropped_partial_cohort_dates": [
+      "2021-06-25",
+      "2025-01-21",
+      "2026-08-11"
+    ],
+    "published_equity_metrics": {
+      "cohorts": 23,
+      "total_pct": 775.1849926592952,
+      "ann_pct_calendar_span": 37.4830270823056,
+      "ann_pct_exposure_years": 48.605754469808616,
+      "max_dd_pct": -30.914025497436516,
+      "mean_net_bps": 1115.540520386367,
+      "mean_excess_advw_bps": 130.3464229918383,
+      "excess_t_lags0": 0.5982234462348391,
+      "excess_t_lags1": 0.56454182819471,
+      "excess_t_lags5": 0.7511991456873435,
+      "excess_t_lags60": 1.3817358489025569
+    },
+    "floor_corrected_metrics": {
+      "cohorts": 20,
+      "total_pct": 601.6924233032671,
+      "ann_pct_calendar_span": 34.565624685705274,
+      "ann_pct_exposure_years": 50.55348927193539,
+      "max_dd_pct": -30.914025497436516,
+      "mean_net_bps": 1160.8257622484625,
+      "mean_excess_advw_bps": -67.82656838851551,
+      "excess_t_lags0": -0.3282031606135089,
+      "excess_t_lags1": -0.30065006560730145,
+      "excess_t_lags5": -0.33947875263177457,
+      "excess_t_lags60": -0.935451785356735
+    },
+    "explanation": "wf_equity uses per.iloc[::h] (ceil); wf_selection uses len(series)//h (floor). The 23 rows are the actual non-overlapping books; the 20 is an undercount in the selection metadata, not a different portfolio."
+  },
+  "cagr_cash": {
+    "published_ann_pct": 37.4830270823056,
+    "published_span_years": 6.8145106091718,
+    "full_oos_span_start": "2018-01-01",
+    "full_oos_span_end": "2026-12-11",
+    "full_oos_span_years": 8.941820670773442,
+    "ann_over_full_span_pct": 27.455576285492423,
+    "exposure_years": 5.476190476190476,
+    "ann_over_exposure_years_pct": 48.605754469808616,
+    "cash_folds": 2,
+    "note": "CASH folds contribute zero rows to wf_equity, so the published 37.5% CAGR annualises only the traded sub-period. A constantly invested investor over the full 2018-2026 OOS window would have earned the much lower full-span CAGR shown above."
+  },
+  "turnover_cost": {
+    "round_trip_bps_at_plateau": 57.5,
+    "one_way_bps_at_plateau": 28.75,
+    "rows": [
+      {
+        "h": 1,
+        "cohorts_per_year": 252.0,
+        "v2_turnover_per_year": 504.0,
+        "v2_reported_drag_pct": 289.8,
+        "actual_roundtrip_drag_pct": 148.29158316600444,
+        "one_way_cost_bps": 28.75,
+        "one_way_drag_pct": 144.9
+      },
+      {
+        "h": 5,
+        "cohorts_per_year": 50.4,
+        "v2_turnover_per_year": 100.8,
+        "v2_reported_drag_pct": 57.96,
+        "actual_roundtrip_drag_pct": 29.657439130191257,
+        "one_way_cost_bps": 28.75,
+        "one_way_drag_pct": 28.98
+      },
+      {
+        "h": 20,
+        "cohorts_per_year": 12.6,
+        "v2_turnover_per_year": 25.2,
+        "v2_reported_drag_pct": 14.49,
+        "actual_roundtrip_drag_pct": 7.4219728918583385,
+        "one_way_cost_bps": 28.75,
+        "one_way_drag_pct": 7.245
+      },
+      {
+        "h": 60,
+        "cohorts_per_year": 4.2,
+        "v2_turnover_per_year": 8.4,
+        "v2_reported_drag_pct": 4.83,
+        "actual_roundtrip_drag_pct": 2.471105919931951,
+        "one_way_cost_bps": 28.75,
+        "one_way_drag_pct": 2.415
+      }
+    ],
+    "verdict": "V2 pairs a two-way round-trip cost with 'turnover = 2 x rebalances/year' (one-way legs), doubling the reported annual drag. P&L itself is correct because cohort_sim charges one full round trip per cohort."
+  },
+  "drawdown": {
+    "rows": [
+      {
+        "book": "OOS_donch_h60_n10",
+        "cohort_end_max_dd_pct": -30.914025497436516,
+        "daily_mtm_max_dd_pct": -44.758746772589205,
+        "daily_observations": 1339
+      },
+      {
+        "book": "full_donch_h60_n10",
+        "cohort_end_max_dd_pct": -25.663261383267255,
+        "daily_mtm_max_dd_pct": -47.85879468615938,
+        "daily_observations": 2640
+      },
+      {
+        "book": "full_donch_h60_n20",
+        "cohort_end_max_dd_pct": -31.510321819114285,
+        "daily_mtm_max_dd_pct": -54.373522153198905,
+        "daily_observations": 2640
+      }
+    ],
+    "note": "V2 reports cohort-end drawdown only. A 60-session hold can suffer a deeper intra-cohort daily mark-to-market drawdown; the reconstructed daily series is the conservative risk number."
+  },
+  "benchmark": {
+    "benchmark_summary": {
+      "ew_total_pct": 961.5157607539162,
+      "advw_total_pct": 1050.4168510437012,
+      "ew_ann_pct": 24.831429425235086,
+      "advw_ann_pct": 25.777626037597656
+    },
+    "cohort_matched_advw_total_pct": 235.88419209603268,
+    "cohort_matched_strategy_n20_total_pct": 953.3344790731279,
+    "geometric_excess_total_pct": 213.6004920326733,
+    "arithmetic_excess_advw_bps_n20": 253.51962224053415,
+    "strategy_n10_ann_pct": 19.94837776269307,
+    "strategy_n20_ann_pct": 24.70697686523442,
+    "note": "Cohort excess is net strategy minus a gross, cost-free universe over the identical 60-session window; that is conservative for a long-only claim. The daily benchmark_equity curve is rebalanced daily and annualised over 2,684 sessions, so it is not directly comparable with a 44-cohort curve. Arithmetic cohort excess and compounded geometric excess differ."
+  },
+  "execution": {
+    "eligible_rows": 264947,
+    "locked_rows": 1120,
+    "locked_share": 0.004227260546448912,
+    "rule": "entry blocked when next adj_open >= 1.075 x adj_close or <= 0",
+    "gap_sensitivity": [
+      {
+        "strategy": "donch",
+        "top_n": 10,
+        "horizon": 60,
+        "variant": "as_published",
+        "days": 2624,
+        "cohorts": 44,
+        "net_bps": 628.8629057935674,
+        "excess_advw_bps": 221.7492917885833,
+        "excess_advw_t": 2.5627743613262566,
+        "cohort_net_bps": 524.6990597781919
+      },
+      {
+        "strategy": "donch",
+        "top_n": 10,
+        "horizon": 60,
+        "variant": "gap_rows_removed",
+        "days": 2624,
+        "cohorts": 44,
+        "net_bps": 611.2534256614524,
+        "excess_advw_bps": 203.7965262376833,
+        "excess_advw_t": 2.3122518321646743,
+        "cohort_net_bps": 495.33378047861305
+      },
+      {
+        "strategy": "mom_20",
+        "top_n": 20,
+        "horizon": 60,
+        "variant": "as_published",
+        "days": 2624,
+        "cohorts": 44,
+        "net_bps": 448.2240544793021,
+        "excess_advw_bps": 41.11044047431811,
+        "excess_advw_t": 0.6439280270856512,
+        "cohort_net_bps": 539.7851773891215
+      },
+      {
+        "strategy": "mom_20",
+        "top_n": 20,
+        "horizon": 60,
+        "variant": "gap_rows_removed",
+        "days": 2624,
+        "cohorts": 44,
+        "net_bps": 443.57312155585583,
+        "excess_advw_bps": 36.11622213208679,
+        "excess_advw_t": 0.5697291236559677,
+        "cohort_net_bps": 519.6536537428619
+      },
+      {
+        "strategy": "lowvol",
+        "top_n": 10,
+        "horizon": 60,
+        "variant": "as_published",
+        "days": 2624,
+        "cohorts": 44,
+        "net_bps": 422.0071109137739,
+        "excess_advw_bps": 14.89349690878981,
+        "excess_advw_t": 0.1521375208668242,
+        "cohort_net_bps": 509.1874927570093
+      },
+      {
+        "strategy": "lowvol",
+        "top_n": 10,
+        "horizon": 60,
+        "variant": "gap_rows_removed",
+        "days": 2624,
+        "cohorts": 44,
+        "net_bps": 415.3543128327453,
+        "excess_advw_bps": 7.897413408976154,
+        "excess_advw_t": 0.0796397675973931,
+        "cohort_net_bps": 474.9282052183471
+      }
+    ],
+    "unmodelled": [
+      "partial fills",
+      "limit-down exits",
+      "halted-day exits",
+      "market impact",
+      "corporate-action cash dividends"
+    ],
+    "note": "V2 excludes locked names from books and the benchmark on the same date, but retains suspended names inside forward windows and assumes full fills at the next open. Gap sensitivity shows the retained windows cost ~3-7% of h=60 P&L."
+  },
+  "cgt": {
+    "oos_23_cohorts": {
+      "pre_tax_total_pct": 775.1849926592952,
+      "after_tax_total_pct": 536.8537714485344,
+      "naive_winner_haircut_total_pct": 489.33218604555435,
+      "total_tax_pct_points": 238.33122121076076,
+      "tax_by_year": {
+        "2019": 2.8965979499401473,
+        "2020": 6.117134839781587,
+        "2021": 0.26624987819894047,
+        "2023": 7.157634826132952,
+        "2024": 10.781458168029785,
+        "2025": 10.215991813246816,
+        "2026": 1.0510804779994312
+      }
+    },
+    "full_donch_n20": {
+      "pre_tax_total_pct": 953.3344790731279,
+      "after_tax_total_pct": 610.211493370501,
+      "naive_winner_haircut_total_pct": 545.8029973963244,
+      "total_tax_pct_points": 343.1229857026269,
+      "tax_by_year": {
+        "2016": 7.461579636673275,
+        "2017": 0.0,
+        "2018": 1.3784476870522075,
+        "2019": 0.0,
+        "2020": 9.878563513661076,
+        "2021": 0.8951655840964216,
+        "2022": 0.0,
+        "2023": 10.704223442907299,
+        "2024": 11.446599714541495,
+        "2025": 5.162709604582198,
+        "2026": 0.0
+      }
+    },
+    "v1_cgt_mode_branches": "identical in costs.py lines 74-78; loss set-off is not implemented",
+    "note": "V2's reported haircut taxes winners at 15% with no set-off. A proper annual loss set-off is materially smaller because losing cohorts offset gains."
+  },
+  "survivorship": {
+    "symbols": 538,
+    "dead_before_2026": 4,
+    "first_bar_2026": 92,
+    "first_bar_after_2015H1": 142,
+    "universe_sensitivity": [
+      {
+        "universe": "all",
+        "symbols": 335,
+        "rows": 263820,
+        "net_bps": 634.4194999607073,
+        "excess_advw_bps": 243.35765142321887,
+        "excess_t": 1.791918765069306
+      },
+      {
+        "universe": "no_2026_listings",
+        "symbols": 335,
+        "rows": 263820,
+        "net_bps": 634.4194999607073,
+        "excess_advw_bps": 243.35765142321887,
+        "excess_t": 1.791918765069306
+      },
+      {
+        "universe": "continuous",
+        "symbols": 297,
+        "rows": 235925,
+        "net_bps": 578.6957126487227,
+        "excess_advw_bps": 182.14399428907896,
+        "excess_t": 1.3885668470286352
+      },
+      {
+        "universe": "pre2015_listed",
+        "symbols": 300,
+        "rows": 242089,
+        "net_bps": 597.6182040491307,
+        "excess_advw_bps": 201.08977789774664,
+        "excess_t": 1.5585348661604081
+      }
+    ],
+    "note": "The store is a current-symbol snapshot. Dead names are almost absent, so absolute returns are upward biased. Excess over a same-panel benchmark is less biased but not immune because the ranking universe also omits delisted losers."
+  },
+  "top10_vs_top20": {
+    "full_sample": {
+      "n10": {
+        "net_bps": 524.6990479928152,
+        "excess_advw_bps": 151.7944259460303,
+        "excess_advw_t": 2.499399186459879,
+        "sharpe": 0.7943064854850087,
+        "max_dd_pct": -26.882048610151056,
+        "ann_return_pct": 19.94837776269307
+      },
+      "n20": {
+        "net_bps": 626.4242442873191,
+        "excess_advw_bps": 253.51962224053415,
+        "excess_advw_t": 5.50920636937415,
+        "sharpe": 0.9245010874196212,
+        "max_dd_pct": -28.737581198942745,
+        "ann_return_pct": 24.70697686523442
+      }
+    },
+    "walk_forward_train_test": [
+      {
+        "block": 2,
+        "size": 10,
+        "train_excess_advw_bps": 320.2333452664975,
+        "train_excess_advw_t": 2.541067833039631,
+        "test_excess_advw_bps": 74.3916764691387,
+        "test_excess_advw_t": 0.3607946156728835,
+        "test_net_bps": 885.7674579419706
+      },
+      {
+        "block": 2,
+        "size": 20,
+        "train_excess_advw_bps": 253.4936677285004,
+        "train_excess_advw_t": 2.2903990664498384,
+        "test_excess_advw_bps": -33.41903737387426,
+        "test_excess_advw_t": -0.1695001497376028,
+        "test_net_bps": 777.9567440989575
+      },
+      {
+        "block": 4,
+        "size": 10,
+        "train_excess_advw_bps": 290.58259750696874,
+        "train_excess_advw_t": 2.506229402383939,
+        "test_excess_advw_bps": 125.378591576864,
+        "test_excess_advw_t": 0.8911376703365894,
+        "test_net_bps": 1644.852451078107
+      },
+      {
+        "block": 4,
+        "size": 20,
+        "train_excess_advw_bps": 212.53968576110992,
+        "train_excess_advw_t": 2.152247919209457,
+        "test_excess_advw_bps": 99.39070219258886,
+        "test_excess_advw_t": 0.8049459978480975,
+        "test_net_bps": 1618.864561693832
+      },
+      {
+        "block": 5,
+        "size": 10,
+        "train_excess_advw_bps": 265.2007934698236,
+        "train_excess_advw_t": 2.731380830890663,
+        "test_excess_advw_bps": 56.2466090868007,
+        "test_excess_advw_t": 0.304228227951843,
+        "test_net_bps": 508.371383275469
+      },
+      {
+        "block": 5,
+        "size": 20,
+        "train_excess_advw_bps": 201.10462758186523,
+        "train_excess_advw_t": 2.449509864167436,
+        "test_excess_advw_bps": 42.86144557828199,
+        "test_excess_advw_t": 0.3042138229152439,
+        "test_net_bps": 494.9862197669502
+      }
+    ],
+    "note": "n20 is stronger full-sample on risk-adjusted metrics, but n10 had higher training excess in every traded fold and was therefore the only cell the pre-registered selector could choose."
+  },
+  "t_stat": {
+    "published_t": 0.5982234462348389,
+    "published_claims_hac_lag_h": true,
+    "published_implementation": "cohort-end series with lags=0",
+    "cohort_23_lags0": 0.5982234462348391,
+    "cohort_20_lags0": -0.3282031606135089,
+    "daily_excess_traded_lags60": 0.8302253914325257,
+    "daily_excess_incl_cash_lags60": 0.7720820790010193,
+    "daily_excess_traded_lags0_misspecified": 2.6397792817606387,
+    "daily_net_traded_lags60": 4.224399418119284,
+    "daily_excess_mean_bps": 0.7966224823563689,
+    "daily_observations": 1203,
+    "note": "For a non-overlapping cohort-end series HAC lag 0 is correct; for a daily overlapping book HAC lag h is correct. V2's report text says the latter but its headline t uses the former. Both variants are shown; none reaches conventional significance."
+  }
+}

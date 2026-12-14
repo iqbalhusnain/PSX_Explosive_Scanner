@@ -1,0 +1,11 @@
+{
+  "start": "2018-01-01",
+  "n_outer_blocks": 5,
+  "n_inner_blocks": 3,
+  "purge_sessions": 5,
+  "min_train_days": 250,
+  "selection_objective": "inner_mean_excess_advw_bps",
+  "selection_gate": "inner_excess_advw_t > 0",
+  "half_spread_bps": 10.0,
+  "note": "Nested purged chronological walk-forward on development data only. This is not an untouched holdout."
+}
