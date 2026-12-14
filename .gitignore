@@ -1,0 +1,45 @@
+# ---- data & generated output (never commit) ----
+data/
+out/
+outputs/
+explosive_scan_output/
+*.parquet
+*.csv
+*.tsv
+*.xlsx
+*.db
+*.sqlite
+*.sqlite3
+*.pkl
+*.joblib
+*.npy
+*.npz
+*.log
+
+# ---- secrets / local connection details ----
+.env
+.env.*
+!.env.example
+config.local.*
+private/
+secrets/
+credentials*
+
+# ---- python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- os / editor ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
