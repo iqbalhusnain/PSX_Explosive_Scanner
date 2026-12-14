@@ -1,0 +1,21 @@
+{
+  "source": "D:\\PSX\\yf_stock_prices_clean",
+  "symbols_in_store": 554,
+  "symbols_kept": 538,
+  "rows": 954085,
+  "sessions": 2934,
+  "first_date": "2015-01-01",
+  "last_date": "2026-12-11",
+  "dropped_thin_dates": 23,
+  "duplicate_symbol_dates": 0,
+  "symbols_with_adj_factor": 65,
+  "unadjusted_extreme_events": 286,
+  "unadjusted_extreme_symbols": 88,
+  "unadjusted_near_simple": 6,
+  "chronic_extreme_symbols": 82,
+  "zero_volume_share": 0.00035112175539915206,
+  "median_price_rs": 33.04132080078125,
+  "median_adv_rs_m": 1.5105,
+  "median_bars_per_symbol": 2069.0,
+  "share_price_under_20": 0.3772714171169235
+}

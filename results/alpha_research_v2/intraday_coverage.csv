@@ -1,0 +1,3 @@
+dir,files,cols
+<INTRADAY_DATA_DIR>,529,"open,high,low,close,volume,time"
+<RAW_DATA_DIR>,18683,"Adj Close,Close,High,Low,Open,Volume,Date"

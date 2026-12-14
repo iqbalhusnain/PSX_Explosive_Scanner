@@ -1,0 +1,205 @@
+{
+  "cells": 120,
+  "cells_t_ge_2": 66,
+  "cells_bh_5pct": 58,
+  "sign_agreement_share": 0.7833333333333333,
+  "best_ic_cells": [
+    {
+      "feature": "dist_high_52",
+      "horizon": 12,
+      "ic": 0.1011,
+      "t": 3.4423,
+      "q_bh": 0.0019,
+      "ic_first60": 0.0879,
+      "ic_last40": 0.122
+    },
+    {
+      "feature": "vol_26",
+      "horizon": 12,
+      "ic": -0.0944,
+      "t": -2.98,
+      "q_bh": 0.0075,
+      "ic_first60": -0.0636,
+      "ic_last40": -0.1429
+    },
+    {
+      "feature": "vol_26",
+      "horizon": 8,
+      "ic": -0.0921,
+      "t": -3.7255,
+      "q_bh": 0.0009,
+      "ic_first60": -0.066,
+      "ic_last40": -0.1326
+    },
+    {
+      "feature": "donch_52",
+      "horizon": 12,
+      "ic": 0.0892,
+      "t": 4.0376,
+      "q_bh": 0.0004,
+      "ic_first60": 0.0797,
+      "ic_last40": 0.1043
+    },
+    {
+      "feature": "dist_high_52",
+      "horizon": 8,
+      "ic": 0.0884,
+      "t": 3.6923,
+      "q_bh": 0.0009,
+      "ic_first60": 0.0801,
+      "ic_last40": 0.1013
+    },
+    {
+      "feature": "vol_26",
+      "horizon": 4,
+      "ic": -0.0803,
+      "t": -4.5105,
+      "q_bh": 0.0001,
+      "ic_first60": -0.0572,
+      "ic_last40": -0.1155
+    },
+    {
+      "feature": "vol_12",
+      "horizon": 12,
+      "ic": -0.0799,
+      "t": -2.8319,
+      "q_bh": 0.0116,
+      "ic_first60": -0.0501,
+      "ic_last40": -0.127
+    },
+    {
+      "feature": "vol_12",
+      "horizon": 8,
+      "ic": -0.0799,
+      "t": -3.7052,
+      "q_bh": 0.0009,
+      "ic_first60": -0.0566,
+      "ic_last40": -0.1158
+    }
+  ],
+  "books": 480,
+  "books_net_and_excess_positive": 59,
+  "books_stable_both_halves": 59,
+  "best_books": [
+    {
+      "feature": "dist_high_52",
+      "horizon": 12,
+      "size": 10,
+      "side": "top",
+      "net_bps": 583.32,
+      "ex_advw_bps": 189.6,
+      "ex_advw_t": 2.11,
+      "ann_pct": 33.21,
+      "first60_net_bps": 375.8,
+      "last40_net_bps": 910.25
+    },
+    {
+      "feature": "donch_52",
+      "horizon": 12,
+      "size": 10,
+      "side": "top",
+      "net_bps": 574.04,
+      "ex_advw_bps": 180.33,
+      "ex_advw_t": 2.0,
+      "ann_pct": 32.87,
+      "first60_net_bps": 354.43,
+      "last40_net_bps": 920.05
+    },
+    {
+      "feature": "donch_52",
+      "horizon": 12,
+      "size": 20,
+      "side": "top",
+      "net_bps": 517.58,
+      "ex_advw_bps": 123.87,
+      "ex_advw_t": 1.82,
+      "ann_pct": 26.33,
+      "first60_net_bps": 327.97,
+      "last40_net_bps": 816.32
+    },
+    {
+      "feature": "ret_26",
+      "horizon": 12,
+      "size": 10,
+      "side": "top",
+      "net_bps": 517.04,
+      "ex_advw_bps": 123.32,
+      "ex_advw_t": 1.13,
+      "ann_pct": 20.85,
+      "first60_net_bps": 380.93,
+      "last40_net_bps": 731.47
+    },
+    {
+      "feature": "up_share_12",
+      "horizon": 12,
+      "size": 10,
+      "side": "top",
+      "net_bps": 516.72,
+      "ex_advw_bps": 123.01,
+      "ex_advw_t": 1.56,
+      "ann_pct": 36.33,
+      "first60_net_bps": 324.87,
+      "last40_net_bps": 818.98
+    },
+    {
+      "feature": "dist_high_52",
+      "horizon": 12,
+      "size": 20,
+      "side": "top",
+      "net_bps": 510.61,
+      "ex_advw_bps": 116.9,
+      "ex_advw_t": 1.55,
+      "ann_pct": 26.88,
+      "first60_net_bps": 316.27,
+      "last40_net_bps": 816.8
+    },
+    {
+      "feature": "dist_high_52",
+      "horizon": 8,
+      "size": 10,
+      "side": "top",
+      "net_bps": 372.38,
+      "ex_advw_bps": 116.03,
+      "ex_advw_t": 1.89,
+      "ann_pct": 36.27,
+      "first60_net_bps": 242.87,
+      "last40_net_bps": 572.65
+    },
+    {
+      "feature": "donch_52",
+      "horizon": 8,
+      "size": 10,
+      "side": "top",
+      "net_bps": 369.31,
+      "ex_advw_bps": 112.96,
+      "ex_advw_t": 1.79,
+      "ann_pct": 37.13,
+      "first60_net_bps": 231.04,
+      "last40_net_bps": 583.11
+    },
+    {
+      "feature": "ret_26",
+      "horizon": 12,
+      "size": 20,
+      "side": "top",
+      "net_bps": 501.84,
+      "ex_advw_bps": 108.12,
+      "ex_advw_t": 1.33,
+      "ann_pct": 25.53,
+      "first60_net_bps": 326.08,
+      "last40_net_bps": 778.74
+    },
+    {
+      "feature": "ma_dist_26",
+      "horizon": 12,
+      "size": 20,
+      "side": "top",
+      "net_bps": 500.92,
+      "ex_advw_bps": 107.21,
+      "ex_advw_t": 1.49,
+      "ann_pct": 28.14,
+      "first60_net_bps": 334.81,
+      "last40_net_bps": 762.64
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "daily_rows": 264947,
+  "weekly_features": [
+    "ret_4",
+    "ret_12",
+    "ret_26",
+    "vol_12",
+    "ma_dist_12",
+    "ma_dist_26",
+    "donch_52",
+    "dist_high_52",
+    "liq_12",
+    "up_share_12",
+    "gap_pct"
+  ],
+  "daily_features": [
+    "mom_20",
+    "mom_120",
+    "wick_tail_10",
+    "gap_1_pct",
+    "clv_1",
+    "vol_20",
+    "vol_60",
+    "donch_pos_252",
+    "dist_hi_252",
+    "beta_120"
+  ],
+  "daily_targets": [
+    5,
+    20,
+    60
+  ],
+  "weekly_on_daily_cells": 33,
+  "weekly_on_daily_bh": 17,
+  "gated_books": 14,
+  "agreement_pairs": 5,
+  "rule": "weekly state uses only weeks whose Monday+7 <= signal date; daily targets enter at the next daily open"
+}

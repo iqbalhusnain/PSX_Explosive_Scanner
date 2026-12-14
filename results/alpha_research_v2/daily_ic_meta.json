@@ -1,0 +1,21 @@
+{
+  "rows": 264947,
+  "dates": 2684,
+  "first": "2016-01-07",
+  "last": "2026-12-11",
+  "features": 76,
+  "horizons": [
+    1,
+    2,
+    3,
+    5,
+    10,
+    15,
+    20,
+    40,
+    60
+  ],
+  "cells": 684,
+  "direction_cells": 407,
+  "bh_significant": 377
+}

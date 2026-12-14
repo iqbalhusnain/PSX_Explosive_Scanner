@@ -1,0 +1,25 @@
+{
+  "half_spread_bps": 10.0,
+  "horizons": [1, 5, 20, 60],
+  "top_n": [10, 20],
+  "min_names": 5,
+  "folds": 3,
+  "strategies": {
+    "rev_1":       {"features": {"ret1": -1}},
+    "rev_5":       {"features": {"ret_5": -1}},
+    "rev_20":      {"features": {"ret_20": -1}},
+    "gap_rev":     {"features": {"gap_1_pct": -1}},
+    "wick_rev":    {"features": {"wick_tail_10": 1, "clv_1": 1}},
+    "mom_20":      {"features": {"mom_20": 1}},
+    "mom_60":      {"features": {"mom_60": 1}},
+    "mom_252":     {"features": {"mom_252": 1}},
+    "rel_60":      {"features": {"rel_mkt_60": 1}},
+    "lowvol":      {"features": {"vol_20": -1}},
+    "lowvol_rev":  {"features": {"vol_20": -1, "ret_5": -1}},
+    "liq_mom":     {"features": {"mom_60": 1, "amihud_20": -1}},
+    "donch":       {"features": {"donch_pos_252": 1}},
+    "expl":        {"features": {"expl_60": 1}},
+    "vol_mom":     {"features": {"vol_20": -1, "mom_60": 1}},
+    "rev_liq":     {"features": {"ret_5": -1, "amihud_20": -1}}
+  }
+}

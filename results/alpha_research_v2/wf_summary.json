@@ -1,0 +1,18 @@
+{
+  "oos_cohorts": 23,
+  "oos_years": 6.8145106091718,
+  "oos_total_pct": 775.1849926592952,
+  "oos_ann_pct": 37.4830270823056,
+  "oos_max_dd_pct": -30.914025497436516,
+  "oos_mean_net_bps": 1115.540520386367,
+  "oos_mean_excess_advw_bps": 130.34642299183827,
+  "oos_mean_excess_advw_t": 0.5982234462348389,
+  "folds": 5,
+  "folds_traded": 3,
+  "folds_positive_test_excess": 3,
+  "folds_positive_test_net": 3,
+  "mean_test_excess_advw_bps": 85.33895904426781,
+  "mean_test_net_bps": 1012.9970974318488,
+  "mean_within_fold_train_test_rank_corr": 0.2284930743774217,
+  "all_cells_mean_test_excess_advw_bps": -59.014963991496906
+}

@@ -1,0 +1,6 @@
+concept,daily_feature,weekly_feature,xs_rank_corr,rows
+reversal,mom_20,ret_4,0.7985845207518005,264947
+momentum,mom_120,ret_26,0.9493055457688284,264947
+volatility,vol_20,vol_12,0.7085475631548216,264947
+trend,donch_pos_252,donch_52,0.8999188457735959,264860
+gap,gap_1_pct,gap_pct,0.03076200598133288,264947

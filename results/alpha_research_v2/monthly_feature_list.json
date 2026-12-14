@@ -1,0 +1,30 @@
+{
+  "features": [
+    "ret_1",
+    "ret_2",
+    "ret_3",
+    "ret_6",
+    "ret_12",
+    "ret_24",
+    "vol_3",
+    "vol_6",
+    "vol_12",
+    "ma_dist_3",
+    "ma_dist_6",
+    "ma_dist_12",
+    "range_pct",
+    "close_pos",
+    "donch_12",
+    "dist_high_12",
+    "liq_3",
+    "up_share_6",
+    "accel"
+  ],
+  "targets": [
+    "fwd_ret_1",
+    "fwd_ret_2",
+    "fwd_ret_3",
+    "fwd_ret_6",
+    "fwd_ret_12"
+  ]
+}

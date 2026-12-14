@@ -1,0 +1,16 @@
+{
+  "blocks": 4,
+  "traded": 4,
+  "positive_test_ex": 3,
+  "positive_test_net": 3,
+  "mean_test_net_bps": 549.5589582671677,
+  "mean_test_ex_bps": 61.37568825206195,
+  "oos_weeks": 35,
+  "oos_years": 7.627652292950034,
+  "oos_total_pct": 130.06576322618267,
+  "oos_ann_pct": 11.542274956819277,
+  "oos_max_dd_pct": -50.56367908673249,
+  "oos_mean_net_bps": 462.107107509377,
+  "oos_mean_ex_advw_bps": -11.030578232319971,
+  "oos_ex_t": -0.05657217210951973
+}

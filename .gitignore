@@ -23,6 +23,9 @@ explosive_scan_output/
 !results/**/*.csv
 !results/**/*.json
 !results/**/*.md
+!results/**/*.py
+!results/**/configs/*.json
+!results/**/tests/*.py
 
 # ---- secrets / local connection details ----
 .env

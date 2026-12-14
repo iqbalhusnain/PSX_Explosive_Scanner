@@ -1,0 +1,79 @@
+{
+  "symbol_days": 42316,
+  "sessions": 278,
+  "symbols": 154,
+  "entry_realism": [
+    {
+      "entry": "09:30 print",
+      "window": "entry -> same-day 15:15 close",
+      "mean_bps": -18.97,
+      "median_bps": -29.76,
+      "t": -15.05,
+      "n": 42316
+    },
+    {
+      "entry": "09:45 close",
+      "window": "entry -> same-day 15:15 close",
+      "mean_bps": -18.13,
+      "median_bps": -28.9,
+      "t": -15.66,
+      "n": 42316
+    },
+    {
+      "entry": "session VWAP",
+      "window": "entry -> same-day 15:15 close",
+      "mean_bps": -19.25,
+      "median_bps": -17.38,
+      "t": -34.93,
+      "n": 42316
+    },
+    {
+      "entry": "09:30 print",
+      "window": "entry -> next-day close",
+      "mean_bps": -17.13,
+      "median_bps": -46.03,
+      "t": -3.82,
+      "n": 42162
+    },
+    {
+      "entry": "09:45 close",
+      "window": "entry -> next-day close",
+      "mean_bps": -16.35,
+      "median_bps": -44.5,
+      "t": -3.64,
+      "n": 42162
+    },
+    {
+      "entry": "session VWAP",
+      "window": "entry -> next-day close",
+      "mean_bps": -17.7,
+      "median_bps": -34.77,
+      "t": -4.12,
+      "n": 42162
+    }
+  ],
+  "mean_abs_hourly_move_bps": 77.53276120041814,
+  "mean_hourly_range_bps": 150.30349894484854,
+  "round_trip_cost_bps_at_median_price": 57.5,
+  "median_price": 39.4,
+  "best_symbol_day_ic": [
+    {
+      "feature": "range",
+      "target": "y_c1o2c",
+      "ic": -0.1155,
+      "t": -13.1204
+    },
+    {
+      "feature": "range",
+      "target": "y_o2c",
+      "ic": -0.1049,
+      "t": -12.1684
+    },
+    {
+      "feature": "rv",
+      "target": "y_c1o2c",
+      "ic": -0.1031,
+      "t": -12.6004
+    }
+  ]
+}

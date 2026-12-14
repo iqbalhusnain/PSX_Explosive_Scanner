@@ -1,0 +1,16 @@
+{
+  "symbols": 154,
+  "sessions": 278,
+  "symbol_days": 42316,
+  "bars": 907665,
+  "first_session": "2025-10-20",
+  "last_session": "2026-12-14",
+  "names_per_session_median": 154.0,
+  "names_per_session_min": 128,
+  "full_24bar_share": 0.6104074109084034,
+  "median_bars": 24.0,
+  "share_first_bar_0930": 0.9948246526136686,
+  "share_last_bar_1515": 0.9299792040835618,
+  "dropped_symbols": 0,
+  "volume_first_hour_share": 0.1520401873220381
+}

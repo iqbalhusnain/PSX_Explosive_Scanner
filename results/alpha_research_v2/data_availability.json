@@ -1,0 +1,12 @@
+{
+  "store": "D:\\PSX\\yf_stock_prices_clean",
+  "n_symbols": 554,
+  "n_with_2020_plus": 554,
+  "n_with_2015_plus": 554,
+  "n_pre2010": 0,
+  "first_date": "2015-01-01",
+  "last_date": "2026-12-11",
+  "median_bars": 2037.5,
+  "adj_changed_symbols": 65,
+  "total_gap_sessions": 301141
+}
