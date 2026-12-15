@@ -7,11 +7,20 @@ proving the defect exists before we apply corrections.
 
 import sys
 import os
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pytest
 
-sys.path.insert(0, r"D:\Fund_level\FG Dashboard\register\alpha_research_v3_1")
-sys.path.insert(0, r"D:\Fund_level\FG Dashboard\register")
+# Resolve imports relative to this repository (no hardcoded machine paths).
+HERE = Path(__file__).resolve()
+# .../results/alpha_research_v3_1/tests/engine_validator/test_engine_defects.py
+V31_DIR = HERE.parents[2]
+V3_DIR = V31_DIR.parent / "alpha_research_v3"
+for p in (str(V31_DIR), str(V3_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 import v31_engine as E
 from v31_engine import (
@@ -21,6 +30,20 @@ from v31_engine import (
     pit_universe,
     factor_regression,
     perf_stats,
+)
+
+def _has_private_data() -> bool:
+    """Private research parquet inputs are not shipped in CI/public repo."""
+    try:
+        rf = Path(getattr(E, "RESEARCH_FILE", ""))
+        return rf.exists()
+    except Exception:
+        return False
+
+PRIVATE_DATA = _has_private_data()
+needs_private_data = pytest.mark.skipif(
+    not PRIVATE_DATA,
+    reason="requires private/local research parquet data not available in CI",
 )
 
 
@@ -95,6 +118,7 @@ def test_nav_indexing():
 # ============================================================
 # Test 3: Execution feasibility index error (Defect 3)
 # ============================================================
+@needs_private_data
 def test_execution_index():
     """
     DEFECT 3: Execution feasibility is checked using the signal-day
@@ -164,6 +188,7 @@ def test_cgt_double_deduction():
 # ============================================================
 # Test 5: build_factors() crashes at ranks.unstack("symbol") (Defect 5)
 # ============================================================
+@needs_private_data
 def test_build_factors_unstack():
     """
     DEFECT 5: build_factors() crashes at ranks.unstack("symbol")
@@ -202,6 +227,7 @@ def test_build_factors_unstack():
 # Test 6: Benchmark simulation reconstructs prior target weights
 # rather than carrying actual executed holdings (Defect 6)
 # ============================================================
+@needs_private_data
 def test_benchmark_weights():
     """
     DEFECT 6: Benchmark simulation reconstructs prior target weights
@@ -260,6 +286,7 @@ def test_benchmark_compounding():
 # ============================================================
 # Test 8: Position weights calculated before complete NAV known (Defect 8)
 # ============================================================
+@needs_private_data
 def test_position_weights():
     """
     DEFECT 8: Position weights are calculated before the complete

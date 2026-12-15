@@ -78,7 +78,17 @@ MATRIX_COLS = [
 # V1 cost model is the single source of truth
 # ---------------------------------------------------------------------------
 def _load_v1_costs():
-    path = V1_DIR / "costs.py"
+    candidates = [
+        V1_DIR / "costs.py",
+        HERE / "costs.py",
+        HERE.parent / "alpha_research_20261214" / "costs.py",
+        HERE.parent / "alpha_research_v3_1" / "costs.py",
+    ]
+    path = next((p for p in candidates if p.exists()), None)
+    if path is None:
+        raise FileNotFoundError(
+            "costs.py not found. Checked: " + ", ".join(str(p) for p in candidates)
+        )
     spec = importlib.util.spec_from_file_location("v1_costs_v31", path)
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
