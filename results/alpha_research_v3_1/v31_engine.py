@@ -102,41 +102,48 @@ COST = V1_COSTS.CostModel()
 
 
 def one_way_cost(raw_price, half_spread_bps: float = 10.0,
-                 impact_bps: float = 0.0) -> float:
+                 impact_bps: float = 0.0, costs_enabled: bool = True) -> float:
     """One executed leg as a DECIMAL fraction of traded notional.
 
-    When both half_spread_bps and impact_bps are explicitly zero, treat as
-    fully disabled transaction costs (used by deterministic regression tests).
+    costs_enabled=False disables ALL costs (scheduled + spread + impact) for
+    deterministic synthetic tests. When enabled, scheduled brokerage/exchange
+    charges always apply; zero spread/impact do NOT disable scheduled charges.
     """
+    if not bool(costs_enabled):
+        return 0.0
     p = float(raw_price)
     if not np.isfinite(p) or p <= 0:
-        return np.nan
-    if float(half_spread_bps) == 0.0 and float(impact_bps) == 0.0:
-        return 0.0
-    return (float(COST.charge_bps_side(p)) + float(half_spread_bps) +
-            float(impact_bps)) * BPS
+        return (float(half_spread_bps) + float(impact_bps)) * BPS
+    trade = COST.one_way(p, 1.0, schedule=COST.schedule)
+    scheduled = (trade.commission + trade.other_charges) / (p * 1.0)
+    return scheduled + (float(half_spread_bps) + float(impact_bps)) * BPS
 
 
 def round_trip_cost(raw_price, half_spread_bps: float = 10.0,
-                    impact_bps: float = 0.0) -> float:
+                    impact_bps: float = 0.0, costs_enabled: bool = True) -> float:
     p = float(raw_price)
     if not np.isfinite(p) or p <= 0:
         return np.nan
-    return 2.0 * one_way_cost(p, half_spread_bps, impact_bps)
+    return 2.0 * one_way_cost(p, half_spread_bps, impact_bps, costs_enabled=costs_enabled)
 
 
 def cost_matrix(rawpx: pd.DataFrame, half_spread_bps: float = 10.0,
-                impact_bps: float = 0.0) -> np.ndarray:
-    """Vectorised V1 schedule on EXECUTION-DAY RAW OPEN prices."""
+                impact_bps: float = 0.0,
+                costs_enabled: bool = True) -> np.ndarray:
+    """Vectorised V1 schedule on EXECUTION-DAY RAW OPEN prices.
+
+    costs_enabled=False disables ALL costs for deterministic synthetic tests.
+    When enabled, scheduled brokerage/exchange charges always apply; zero
+    spread/impact do NOT disable scheduled charges.
+    """
     p = rawpx.to_numpy(dtype=float)
-    if float(half_spread_bps) == 0.0 and float(impact_bps) == 0.0:
-        # Explicitly disabled costs for deterministic/regression scenarios.
+    if not bool(costs_enabled):
         return np.zeros_like(p, dtype=float)
     broker = np.where(p <= COST.price_threshold,
                       COST.cheap_fixed_per_share / np.where(p > 0, p, np.nan) * 1.0e4,
                       0.0015 * 1.0e4)
-    bps = (broker * (1.0 + COST.sales_tax) + COST.other_bps_side +
-           half_spread_bps + impact_bps)
+    scheduled_bps = broker * (1.0 + COST.sales_tax) + COST.other_bps_side
+    bps = scheduled_bps + float(half_spread_bps) + float(impact_bps)
     return np.nan_to_num(bps * BPS, nan=np.inf, posinf=np.inf, neginf=0.0)
 
 
@@ -417,58 +424,73 @@ def execution_status(M: dict, i: int, prev_ix: int | None = None) -> dict:
 def simulate_weighted_book(M: dict, weights: pd.DataFrame,
                            half_spread_bps: float = 10.0,
                            normalise: bool = True,
-                           start: int = 1) -> dict:
-    """Execute weights formed at t at the open of t+1.
+                           start: int = 1,
+                           costs_enabled: bool = True) -> dict:
+    """Execute target weights at next open, carrying actual executed holdings.
 
-    ``weights.loc[t]`` is the target after the close of t.  A day-i return uses
-    the PREVIOUS target intraday and the one before that overnight; this is
-    the only timing consistent with next-open execution.
+    - Starts in cash (no pre-entry gap exposure).
+    - Target is `weights.loc[t-1]` (formed after close t-1), executed at open t.
+    - Actual holdings persist across sessions; rejected/locked orders do NOT create holdings.
+    - Overnight return applies to previous actual holdings only.
+    - Intraday return applies to post-rebalance actual holdings.
+    - Transaction costs charged on actual turnover at execution-day RAW OPEN.
     """
     cal = M["calendar"]
     n = len(cal)
     close = M["close_ffill"].to_numpy(float)
     op = M["adj_open"].to_numpy(float)
     pc = M["prev_close"].to_numpy(float)
-    cm = cost_matrix(M["Raw Close"], half_spread_bps)
+    raw_open = M["Raw Open"].reindex(index=cal).to_numpy(float) if "Raw Open" in M else op
+    raw_cost_px = np.where(np.isfinite(raw_open) & (raw_open > 0), raw_open,
+                           np.where(np.isfinite(op) & (op > 0), op, np.nan))
+    cm = cost_matrix(pd.DataFrame(raw_cost_px, index=cal, columns=M["symbols"]),
+                     half_spread_bps, impact_bps=0.0, costs_enabled=costs_enabled)
     W = weights.reindex(index=cal, columns=M["symbols"]).fillna(0.0).to_numpy(float)
     gross = pd.Series(index=cal[1:], dtype=float)
     net = gross.copy()
     turn = gross.copy()
     cost_s = gross.copy()
     diag = []
+    actual = np.zeros(W.shape[1], dtype=float)  # start in cash
     for i in range(start, n):
         st = execution_status(M, i)
         can = st["buy"] & st["sell"]   # conservative: no trade on any limit lock
-        old = W[i - 2] if i >= 2 else W[i - 1]
+        old = actual.copy()
         tgt = W[i - 1]
         if normalise:
-            fixed = np.where((old > 0) & ~can, old, 0.0)
-            remain = max(0.0, 1.0 - fixed.sum())
-            denom = float(tgt[can].sum())
-            scale = remain / denom if denom > 0 else 0.0
-            new = fixed + np.where(can, tgt * scale, 0.0)
-            if new.sum() > 0:
+            fixed = np.where((old > 0) & ~can, old, 0.0)  # locked holdings must be carried
+            free = can & (fixed == 0.0)
+            tgt_free = np.where(free, np.maximum(tgt, 0.0), 0.0)
+            denom = float(tgt_free.sum())
+            remain = max(0.0, 1.0 - float(fixed.sum()))
+            if denom > 0:
+                new = fixed + tgt_free * (remain / denom)
+            else:
+                new = fixed.copy()  # no tradable target: keep fixed locked holdings, rest cash
+            if new.sum() > 1.0 and new.sum() > 0:
                 new = new / new.sum()
         else:
             new = np.where(can, tgt, old)
+        actual = new
+
         with np.errstate(invalid="ignore", divide="ignore"):
-            r_on = np.where(np.isfinite(op[i]) & (op[i] > 0),
-                            op[i] / np.where(pc[i] > 0, pc[i], np.nan) - 1.0, 0.0)
+            r_on = np.where(np.isfinite(op[i]) & (op[i] > 0) & np.isfinite(pc[i]) & (pc[i] > 0),
+                            op[i] / pc[i] - 1.0, 0.0)
             r_in = np.where(np.isfinite(close[i]) & np.isfinite(op[i]) & (op[i] > 0),
                             close[i] / op[i] - 1.0, 0.0)
         r_on, r_in = np.nan_to_num(r_on), np.nan_to_num(r_in)
-        t = float(np.abs(new - old).sum())
+        tcost = float(np.abs(new - old).sum())
         c = float(np.sum(np.abs(new - old) * cm[i]))
-        # Compound overnight (old holdings) then intraday (new holdings after open rebalance).
+        # Compound overnight (old actual holdings) then intraday (new actual holdings).
         nav_open_factor = 1.0 + float(old @ r_on)
         nav_intraday_factor = 1.0 + float(new @ r_in)
         g = nav_open_factor * nav_intraday_factor - 1.0
         dt = cal[i]
         gross.loc[dt], net.loc[dt] = g, g - c
-        turn.loc[dt], cost_s.loc[dt] = t, c
-        diag.append({"date": dt, "turnover": t, "cost": c,
-                     "n_stale": int(st["stale"].sum()),
-                     "n_untradeable": int((~can).sum())})
+        turn.loc[dt], cost_s.loc[dt] = tcost, c
+        diag.append({"date": dt, "n_stale": int((~can & (old > 0)).sum()),
+                     "n_untradeable": int((~can).sum()),
+                     "turnover": tcost, "cost": c})
     return {"gross": gross, "net": net, "turnover": turn, "cost": cost_s,
             "diagnostics": pd.DataFrame(diag)}
 
@@ -483,14 +505,15 @@ def _normalised(valid: pd.DataFrame, affinity: pd.DataFrame | None = None) -> pd
 
 def build_benchmarks(M: dict, half_spread_bps: float = 10.0,
                      min_price: float = 20.0, min_adv_m: float = 25.0,
-                     min_bars: int = 250) -> dict:
+                     min_bars: int = 250, costs_enabled: bool = True) -> dict:
     """A/B implementable benchmarks plus PIT diagnostic counts."""
     valid = pit_from_matrices(M, min_price, min_adv_m, min_bars)
     ew = _normalised(valid)
     advw = _normalised(valid, M["adv20_rs_m"])
     out = {}
     for name, W in (("ew", ew), ("advw", advw)):
-        out[name] = simulate_weighted_book(M, W, half_spread_bps, normalise=True)
+        out[name] = simulate_weighted_book(M, W, half_spread_bps, normalise=True,
+                                           costs_enabled=costs_enabled)
     daily = out["ew"]["diagnostics"][["date", "n_stale", "n_untradeable"]].copy()
     daily["n_eligible"] = valid.sum(axis=1).reindex(daily["date"]).to_numpy()
     out["universe"] = valid
@@ -754,6 +777,7 @@ class PortfolioConfig:
     min_bars: int = 250
     half_spread_bps: float = 10.0
     impact_bps: float = 0.0
+    costs_enabled: bool = True        # explicit master switch for ALL transaction costs
     donch_variant: str = "close"      # close | hl
     donch_window: int = 252
     score_col: str | None = None
@@ -828,22 +852,34 @@ class Backtester:
         self.rank = eligible_score.rank(axis=1, ascending=False, method="first")
 
     def _tax_step(self, pnl: float, year: int, state: dict) -> float:
-        """Incremental annual CGT with realised-loss set-off.
+        """Annual net-gain CGT with loss set-off (order-independent within year).
 
-        CGT is applied once on cumulative net realised gains for the year.
-        'net' tracks cumulative net realised PnL (gains/losses, loss set-off).
-        'paid' tracks CGT already remitted for that year's net gains.
-        Only incremental tax on newly increased net gains is charged.
+        - 'net' is cumulative realized net PnL for current tax year.
+        - 'paid' is cumulative CGT already recognized for that year.
+        - Tax is computed on cumulative net gain (max(net,0)); delta can be
+          negative (refund/credit) when losses reduce previously taxable net.
+        - On year boundary, settle prior year based on final net, then reset.
         """
-        if year != state["year"]:
-            # New tax year: reset accumulators (loss carry rules not modelled).
+        year = int(year)
+        pnl = float(pnl)
+        if state.get("year") is None:
             state.update({"year": year, "net": 0.0, "paid": 0.0})
-        state["net"] += float(pnl)
-        taxable_net = max(0.0, float(state["net"]))
-        due_total = float(self.cfg.cgt_rate) * taxable_net
-        due = max(0.0, due_total - float(state.get("paid", 0.0)))
+        if year != int(state["year"]):
+            prev_net = float(state.get("net", 0.0))
+            prev_paid = float(state.get("paid", 0.0))
+            settle = float(self.cfg.cgt_rate) * max(0.0, prev_net) - prev_paid
+            state.update({"year": year, "net": 0.0, "paid": 0.0})
+            state["net"] = pnl
+            due_total = float(self.cfg.cgt_rate) * max(0.0, float(state["net"]))
+            due = due_total - float(state["paid"])
+            state["paid"] = float(state["paid"]) + due
+            return float(settle + due)
+
+        state["net"] = float(state.get("net", 0.0)) + pnl
+        due_total = float(self.cfg.cgt_rate) * max(0.0, float(state["net"]))
+        due = due_total - float(state.get("paid", 0.0))
         state["paid"] = float(state.get("paid", 0.0)) + due
-        return due
+        return float(due)
 
     def run(self) -> dict:
         cfg = self.cfg
@@ -858,7 +894,7 @@ class Backtester:
         RP = prep["Raw Close"].reindex(index=cal).to_numpy(float)
         GP = prep["Gap Sessions"].reindex(index=cal).fillna(99).to_numpy(float)
         CM = cost_matrix(prep["Raw Open"].reindex(index=cal),
-                         cfg.half_spread_bps, cfg.impact_bps)
+                         cfg.half_spread_bps, cfg.impact_bps, costs_enabled=cfg.costs_enabled)
         SEL = self.select_ok.to_numpy()
         SC = self.score.to_numpy()
         RK = self.rank.to_numpy()
@@ -869,10 +905,10 @@ class Backtester:
         cash, holdings = 1.0, {}
         daily, trades, rejected, positions, bad = [], [], [], {}, {}
         tax_state = {"year": int(cal[0].year), "net": 0.0, "paid": 0.0}
-        tax_by_date = pd.Series(0.0, index=cal)
-        turn_daily = pd.Series(0.0, index=cal)
-        cost_daily = pd.Series(0.0, index=cal)
-        turnover_cum = 0.0
+        tax_by_day = {}
+        turn_day = 0.0
+        cost_day = 0.0
+        prev_nav = 1.0  # initial capital; local-calendar previous NAV for return reconciliation
 
         for i in range(1, nT):
             ip_local = i - delay
@@ -888,9 +924,8 @@ class Backtester:
             exec_prev_ix = max(0, exec_ix - 1)
             exec_st = execution_status(prep, exec_ix, prev_ix=exec_prev_ix)
             buy_ok, sell_ok = exec_st["buy"], exec_st["sell"]
-            nav_prev = cash + sum(
-                p["shares"] * (C[exec_prev_ix, j] if np.isfinite(C[exec_prev_ix, j]) else p["entry_px"])
-                for j, p in holdings.items())
+            # Previous local-calendar-row NAV is carried portfolio NAV.
+            nav_prev = float(prev_nav)
 
             # ---- intended exits -------------------------------------------
             intended_exit = []
@@ -948,12 +983,12 @@ class Backtester:
                 basis = p["shares"] * p["entry_px"] * (1.0 + p["entry_cost"])
                 pnl = proceeds - basis
                 tax = self._tax_step(pnl, dt.year, tax_state)
-                cash += proceeds - tax
-                tax_by_date.loc[dt] += tax
+                # Cash settles pre-tax proceeds; CGT tracked separately and settled in after-tax equity.
+                cash += proceeds
+                tax_by_day[dt] = float(tax_by_day.get(dt, 0.0)) + tax
                 notional = p["shares"] * O[i, j]
-                turnover_cum += notional / max(nav_prev, 1e-12)
-                turn_daily.loc[dt] += notional / max(nav_prev, 1e-12)
-                cost_daily.loc[dt] += notional * cst
+                turn_day += notional / max(nav_prev, 1e-12)
+                cost_day += notional * cst / max(nav_prev, 1e-12)
                 trades.append({
                     "entry_date": p["date"], "exit_date": dt, "signal_date": sig_dt,
                     "symbol": syms[j], "reason": why, "days_held": i - p["i"],
@@ -1007,9 +1042,8 @@ class Backtester:
                     holdings[j] = {"shares": qty, "entry_px": O[i, j],
                                    "entry_cost": cst, "date": dt, "i": i,
                                    "entry_notional": qty * O[i, j]}
-                    turnover_cum += qty * O[i, j] / max(nav_prev, 1e-12)
-                    turn_daily.loc[dt] += qty * O[i, j] / max(nav_prev, 1e-12)
-                    cost_daily.loc[dt] += qty * O[i, j] * cst
+                    turn_day += qty * O[i, j] / max(nav_prev, 1e-12)
+                    cost_day += qty * O[i, j] * cst / max(nav_prev, 1e-12)
 
             # ---- daily MTM -------------------------------------------------
             mv, stale_count = 0.0, 0
@@ -1029,17 +1063,19 @@ class Backtester:
             for rec in day_pos:
                 rec["weight"] = float(rec["market_value"]) / nav if nav > 0 else 0.0
                 positions.setdefault(dt, []).append(rec)
-            daily.append({"date": dt, "equity": nav, "ret": nav / nav_prev - 1.0,
+            daily.append({"date": dt, "equity": nav, "ret": nav / nav_prev - 1.0 if nav_prev > 0 else 0.0,
                           "cash": cash, "n_positions": len(holdings),
                           "exposure": mv / nav if nav > 0 else np.nan,
                           "stale_positions": stale_count,
-                          "turnover": float(turn_daily.loc[dt]),
-                          "cost": float(cost_daily.loc[dt]),
-                          "tax": float(tax_by_date.loc[dt])})
+                          "turnover": float(turn_day), "cost": float(cost_day),
+                          "tax": float(tax_by_day.get(dt, 0.0))})
+            turn_day = 0.0
+            cost_day = 0.0
+            prev_nav = nav
         eq = pd.DataFrame(daily).set_index("date")
         eq["after_tax_ret"] = eq["ret"] - eq["tax"] / eq["equity"].shift(1).fillna(1.0)
         eq["after_tax_equity"] = (1.0 + eq["after_tax_ret"]).cumprod()
-        eq["turnover_cum"] = turn_daily.reindex(eq.index).cumsum()
+        eq["turnover_cum"] = eq["turnover"].cumsum()
         tr = pd.DataFrame(trades)
         rej = pd.DataFrame(rejected)
         pos = pd.DataFrame([r for rows in positions.values() for r in rows])

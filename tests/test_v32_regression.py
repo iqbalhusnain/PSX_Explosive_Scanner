@@ -69,7 +69,7 @@ def base_cfg(**kw):
     defaults = dict(
         id="t", mode="continuous", entry_n=1, exit_rank=10, max_positions=1,
         rebalance="daily", weighting="equal", price_floor=0.0, min_adv_m=0.0, min_bars=0,
-        half_spread_bps=0.0, impact_bps=0.0, score_col="score", cgt_rate=0.15,
+        half_spread_bps=0.0, impact_bps=0.0, costs_enabled=False, score_col="score", cgt_rate=0.15,
         allow_substitution=False, execution_delay=1, max_adv_participation=1.0,
     )
     defaults.update(kw)
@@ -103,7 +103,7 @@ def test_2_cumulative_return_5pct_with_costs_and_taxes_disabled():
                      "Raw Open": o, "Raw Close": c, "Raw High": max(o, c), "Raw Low": min(o, c), "score": 1.0, "eligible": True,
                      "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000})
     M, _ = prep_from_panel(make_panel(rows), score_col="score")
-    cfg = base_cfg(entry_n=1, exit_rank=99, max_positions=1, half_spread_bps=0.0, impact_bps=0.0, cgt_rate=0.0)
+    cfg = base_cfg(entry_n=1, exit_rank=99, max_positions=1, half_spread_bps=0.0, impact_bps=0.0, costs_enabled=False, cgt_rate=0.0)
     res = Backtester(M, cfg).run()
     eq = res["equity"]
     assert np.isclose(float(eq["equity"].iloc[-1]), 1.05, atol=1e-9)
@@ -120,7 +120,7 @@ def test_3_open_10pct_above_prev_close_rejected_by_7_5pct_lock():
     rows.append({"date": dates[2], "symbol": "AAA", "adj_open": 110, "adj_close": 110, "adj_high": 111, "adj_low": 109,
                  "Raw Open": 110, "Raw Close": 110, "Raw High": 111, "Raw Low": 109, "score": 0.0})
     M, _ = prep_from_panel(make_panel(rows), score_col="score")
-    cfg = base_cfg(entry_n=1, exit_rank=99, max_positions=1, half_spread_bps=0.0, cgt_rate=0.0)
+    cfg = base_cfg(entry_n=1, exit_rank=99, max_positions=1, half_spread_bps=0.0, costs_enabled=False, cgt_rate=0.0)
     res = Backtester(M, cfg).run()
     trades = res["trades"]
     assert trades.empty or len(trades) == 0
@@ -144,7 +144,7 @@ def test_4_realized_gain_5pct_with_15pct_cgt_zero_costs_gives_4_25pct():
                      "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000})
     M, _ = prep_from_panel(make_panel(rows), score_col="score")
     cfg = base_cfg(mode="fixed", entry_n=1, max_positions=1, holding_period=1, rebalance="daily",
-                   half_spread_bps=0.0, impact_bps=0.0, cgt_rate=0.15)
+                   half_spread_bps=0.0, impact_bps=0.0, costs_enabled=False, cgt_rate=0.15)
     res = Backtester(M, cfg).run()
     trades = res["trades"]
     assert len(trades) >= 1
@@ -170,7 +170,7 @@ def test_5_two_realized_gains_of_100_total_tax_30():
                          "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000})
     M, _ = prep_from_panel(make_panel(rows), score_col="score")
     cfg = base_cfg(mode="fixed", entry_n=2, max_positions=2, holding_period=1, rebalance="daily",
-                   half_spread_bps=0.0, impact_bps=0.0, cgt_rate=0.15)
+                   half_spread_bps=0.0, impact_bps=0.0, costs_enabled=False, cgt_rate=0.15)
     res = Backtester(M, cfg).run()
     trades = res["trades"]
     assert len(trades) == 2
@@ -192,7 +192,7 @@ def test_6_position_weights_plus_cash_equal_one_every_session():
                          "Raw Open": px, "Raw Close": px, "Raw High": px + 1, "Raw Low": px - 1, "score": 1.0 - j * 0.1, "eligible": True,
                          "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000, "vol_20": 0.1})
     M, _ = prep_from_panel(make_panel(rows), score_col="score")
-    cfg = base_cfg(entry_n=3, exit_rank=5, max_positions=3, half_spread_bps=0.0, impact_bps=0.0, cgt_rate=0.0)
+    cfg = base_cfg(entry_n=3, exit_rank=5, max_positions=3, half_spread_bps=0.0, impact_bps=0.0, costs_enabled=False, cgt_rate=0.0)
     res = Backtester(M, cfg).run()
     pos = res["positions"]
     eq = res["equity"]
@@ -209,20 +209,25 @@ def test_6_position_weights_plus_cash_equal_one_every_session():
 
 
 def test_7_benchmark_overnight_then_intraday_compounds_to_10_25pct():
-    dates = ["2024-01-01", "2024-01-02", "2024-01-03"]
+    # Establish an existing holding before the gap day:
+    # day1 close forms target, day2 executes at open (flat) so holding exists,
+    # day3 holds existing position through overnight gap (+5%) then intraday (+5%) = 10.25%.
+    dates = ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"]
     rows = [
         {"date": dates[0], "symbol": "AAA", "adj_open": 100.0, "adj_close": 100.0, "adj_high": 101, "adj_low": 99,
          "Raw Open": 100.0, "Raw Close": 100.0, "Raw High": 101, "Raw Low": 99, "eligible": True, "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000, "vol_20": 0.1},
-        {"date": dates[1], "symbol": "AAA", "adj_open": 105.0, "adj_close": 110.25, "adj_high": 111, "adj_low": 104,
+        {"date": dates[1], "symbol": "AAA", "adj_open": 100.0, "adj_close": 100.0, "adj_high": 101, "adj_low": 99,
+         "Raw Open": 100.0, "Raw Close": 100.0, "Raw High": 101, "Raw Low": 99, "eligible": True, "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000, "vol_20": 0.1},
+        {"date": dates[2], "symbol": "AAA", "adj_open": 105.0, "adj_close": 110.25, "adj_high": 111, "adj_low": 104,
          "Raw Open": 105.0, "Raw Close": 110.25, "Raw High": 111, "Raw Low": 104, "eligible": True, "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000, "vol_20": 0.1},
-        {"date": dates[2], "symbol": "AAA", "adj_open": 110.25, "adj_close": 110.25, "adj_high": 111, "adj_low": 109,
+        {"date": dates[3], "symbol": "AAA", "adj_open": 110.25, "adj_close": 110.25, "adj_high": 111, "adj_low": 109,
          "Raw Open": 110.25, "Raw Close": 110.25, "Raw High": 111, "Raw Low": 109, "eligible": True, "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000, "vol_20": 0.1},
     ]
     panel = make_panel(rows)
     M, _ = prep_from_panel(panel, score_col="score")
-    bm = build_benchmarks(M, half_spread_bps=0.0, min_price=0.0, min_adv_m=0.0, min_bars=0)
-    day2 = pd.Timestamp("2024-01-02")
-    ew_ret = float(bm["ew"]["gross"].loc[day2])
+    bm = build_benchmarks(M, half_spread_bps=0.0, min_price=0.0, min_adv_m=0.0, min_bars=0, costs_enabled=False)
+    day3 = pd.Timestamp("2024-01-03")
+    ew_ret = float(bm["ew"]["gross"].loc[day3])
     assert np.isclose(ew_ret, 0.1025, atol=1e-9)
 
 
@@ -242,7 +247,7 @@ def test_8_build_factors_executes_on_synthetic_panel():
     panel = make_panel(rows)
     panel = add_features(panel)
     M, _ = prep_from_panel(panel, score_col="score")
-    bm = build_benchmarks(M, half_spread_bps=0.0, min_price=0.0, min_adv_m=0.0, min_bars=0)
+    bm = build_benchmarks(M, half_spread_bps=0.0, min_price=0.0, min_adv_m=0.0, min_bars=0, costs_enabled=False)
     factors = build_factors(M, panel, bm, half_spread_bps=0.0)
     assert isinstance(factors, pd.DataFrame)
     assert len(factors) == len(M["calendar"]) - 1
@@ -268,7 +273,7 @@ def test_9_changing_future_prices_and_scores_does_not_change_earlier_decisions()
         return rows
     M1, _ = prep_from_panel(make_panel(make_rows(0.0, False)), score_col="score")
     M2, _ = prep_from_panel(make_panel(make_rows(500.0, True)), score_col="score")
-    cfg = base_cfg(entry_n=1, exit_rank=2, max_positions=1, half_spread_bps=0.0, cgt_rate=0.0)
+    cfg = base_cfg(entry_n=1, exit_rank=2, max_positions=1, half_spread_bps=0.0, costs_enabled=False, cgt_rate=0.0)
     res1 = Backtester(M1, cfg).run()
     res2 = Backtester(M2, cfg).run()
     cutoff = pd.Timestamp(dates[5])
@@ -304,7 +309,7 @@ def test_10_compounded_daily_returns_reconcile_with_ending_nav():
                          "Raw Open": px, "Raw Close": close, "Raw High": max(px, close) * 1.01, "Raw Low": min(px, close) * 0.99,
                          "score": float((j - i) % 5), "eligible": True, "bar_no": 999, "adv20_rs_m": 100.0, "Volume": 1_000_000, "vol_20": 0.1})
     M, _ = prep_from_panel(make_panel(rows), score_col="score")
-    cfg = base_cfg(entry_n=2, exit_rank=3, max_positions=2, half_spread_bps=0.0, impact_bps=0.0, cgt_rate=0.0)
+    cfg = base_cfg(entry_n=2, exit_rank=3, max_positions=2, half_spread_bps=0.0, impact_bps=0.0, costs_enabled=False, cgt_rate=0.0)
     res = Backtester(M, cfg).run()
     eq = res["equity"]
     assert not eq.empty
