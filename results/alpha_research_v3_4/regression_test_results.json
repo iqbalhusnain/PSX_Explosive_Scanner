@@ -1,0 +1,46 @@
+{
+  "phase": "V3.4",
+  "generated_utc": "2026-12-15T17:21:49.403667+00:00",
+  "baseline_sha": "6840f57ba39c306b7f54b62bd5633c839ff9eb2b",
+  "workspace_sha_at_generation": "uncommitted final V3.4 workspace (baseline 6840f57ba39c306b7f54b62bd5633c839ff9eb2b)",
+  "collect_only": {
+    "command": "python -m pytest --collect-only -q",
+    "exit_code": 0,
+    "summary": "192 tests collected in 5.74s",
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "errors": 0,
+    "collected": 192
+  },
+  "full_suite": {
+    "command": "python -m pytest -v",
+    "exit_code": 0,
+    "summary": "========== 188 passed, 4 skipped, 1272 warnings in 108.76s (0:01:48) ==========",
+    "passed": 188,
+    "failed": 0,
+    "skipped": 4,
+    "errors": 0,
+    "collected": 0
+  },
+  "named_reconciliation": {
+    "scenarios": 25,
+    "modes": 4,
+    "comparisons": 100,
+    "passed": 100,
+    "failed": 0,
+    "max_abs_diff": 1.3322676295501878e-15
+  },
+  "randomized": {
+    "master_seed": 20261215,
+    "scenarios": 500,
+    "passed": 500,
+    "failed": 0,
+    "failing_seeds": [],
+    "max_abs_diff": 1.0408340855860843e-17
+  },
+  "tolerances": {
+    "atol": 1e-10,
+    "rtol": 1e-09
+  }
+}

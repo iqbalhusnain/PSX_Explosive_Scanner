@@ -428,69 +428,114 @@ def simulate_weighted_book(M: dict, weights: pd.DataFrame,
                            costs_enabled: bool = True) -> dict:
     """Execute target weights at next open, carrying actual executed holdings.
 
+    Accounting model (long-only benchmark path, normalise=True):
     - Starts in cash (no pre-entry gap exposure).
     - Target is `weights.loc[t-1]` (formed after close t-1), executed at open t.
-    - Actual holdings persist across sessions; rejected/locked orders do NOT create holdings.
-    - Overnight return applies to previous actual holdings only.
-    - Intraday return applies to post-rebalance actual holdings.
-    - Transaction costs charged on actual turnover at execution-day RAW OPEN.
+    - Holdings are tracked in SHARES (not target weights) and drift with prices.
+    - Turnover is computed from actual pre-trade drifted positions to target.
+    - Suspensions: no execution while locked; mark at last valid close; reopening
+      move is captured when a valid open/close appears.
+    - Costs are charged on actual executed turnover at execution-day RAW OPEN.
+    - Gross and net books are tracked separately so costs do not distort gross.
+      Cash may go slightly negative by cost amount (funding convention).
+
+    Long-short/factor path (normalise=False): signed target weights are explicit
+    notional exposures, no normalisation. Costs charged on absolute turnover.
     """
     cal = M["calendar"]
     n = len(cal)
     close = M["close_ffill"].to_numpy(float)
     op = M["adj_open"].to_numpy(float)
-    pc = M["prev_close"].to_numpy(float)
+    last_valid_close = M["adj_close"].ffill().to_numpy(float)
+    prev_mark = M["adj_close"].ffill().shift(1).to_numpy(float)
     raw_open = M["Raw Open"].reindex(index=cal).to_numpy(float) if "Raw Open" in M else op
     raw_cost_px = np.where(np.isfinite(raw_open) & (raw_open > 0), raw_open,
                            np.where(np.isfinite(op) & (op > 0), op, np.nan))
     cm = cost_matrix(pd.DataFrame(raw_cost_px, index=cal, columns=M["symbols"]),
                      half_spread_bps, impact_bps=0.0, costs_enabled=costs_enabled)
     W = weights.reindex(index=cal, columns=M["symbols"]).fillna(0.0).to_numpy(float)
-    gross = pd.Series(index=cal[1:], dtype=float)
-    net = gross.copy()
-    turn = gross.copy()
-    cost_s = gross.copy()
-    diag = []
-    actual = np.zeros(W.shape[1], dtype=float)  # start in cash
-    for i in range(start, n):
-        st = execution_status(M, i)
-        can = st["buy"] & st["sell"]   # conservative: no trade on any limit lock
-        old = actual.copy()
-        tgt = W[i - 1]
-        if normalise:
-            fixed = np.where((old > 0) & ~can, old, 0.0)  # locked holdings must be carried
-            free = can & (fixed == 0.0)
-            tgt_free = np.where(free, np.maximum(tgt, 0.0), 0.0)
-            denom = float(tgt_free.sum())
-            remain = max(0.0, 1.0 - float(fixed.sum()))
-            if denom > 0:
-                new = fixed + tgt_free * (remain / denom)
-            else:
-                new = fixed.copy()  # no tradable target: keep fixed locked holdings, rest cash
-            if new.sum() > 1.0 and new.sum() > 0:
-                new = new / new.sum()
-        else:
-            new = np.where(can, tgt, old)
-        actual = new
+    m = W.shape[1]
 
+    gross = pd.Series(index=cal[1:], dtype=float)
+    net = gross.copy(); turn = gross.copy(); cost_s = gross.copy(); diag = []
+
+    def _step(nav, shares, i, apply_costs):
+        st = execution_status(M, i)
+        can_buy = st["buy"]; can_sell = st["sell"]; can_trade = can_buy & can_sell
+        nav_prev = nav
+        # opening marks
+        open_px = np.where(np.isfinite(op[i]) & (op[i] > 0), op[i], np.nan)
+        mark_open = np.where(np.isfinite(open_px), open_px,
+                             np.where(np.isfinite(prev_mark[i]) & (prev_mark[i] > 0), prev_mark[i], 0.0))
+        open_val = np.where(shares != 0.0, shares * mark_open, 0.0)
+        nav_open = float(open_val.sum()) + max(0.0, nav_prev - float(np.where(shares != 0.0, shares * prev_mark[i], 0.0).sum()))
+
+        tgt = np.nan_to_num(W[i - 1], nan=0.0, posinf=0.0, neginf=0.0)
+        if not normalise:
+            # Signed notional path: target weights as fraction of NAV.
+            new_val = tgt * nav_open
+            blocked = ((new_val > open_val) & (~can_buy)) | ((new_val < open_val) & (~can_sell))
+            new_val = np.where(blocked, open_val, new_val)
+        else:
+            locked = (shares != 0.0) & (~can_trade)
+            locked_val = np.where(locked, open_val, 0.0)
+            free_budget = max(0.0, nav_open - float(locked_val.sum()))
+            free_mask = can_trade & (~locked)
+            tgt_free = np.where(free_mask, np.maximum(tgt, 0.0), 0.0)
+            denom = float(tgt_free.sum())
+            desired_free = tgt_free * (free_budget / denom) if denom > 0 else np.zeros_like(tgt_free)
+            new_val = locked_val + desired_free
+            # block direction locks
+            blocked = ((new_val > open_val) & (~can_buy)) | ((new_val < open_val) & (~can_sell))
+            new_val = np.where(blocked, open_val, new_val)
+
+        trade_amt = np.abs(new_val - open_val)
+        # Fund buy costs from cash: scale buys if buy notional+cost exceeds cash
+        # (same convention as previous V3.3 production accounting).
+        if apply_costs:
+            buys = np.maximum(new_val - open_val, 0.0)
+            sells = np.maximum(open_val - new_val, 0.0)
+            sell_proceeds_net = float((sells * (1.0 - cm[i])).sum())
+            buy_budget = max(0.0, float(nav_prev - np.where(shares != 0.0, shares * prev_mark[i], 0.0).sum()) + sell_proceeds_net)
+            buy_cost = float((buys * (1.0 + cm[i])).sum())
+            if buy_cost > buy_budget + 1e-12 and buy_cost > 0:
+                scale_b = min(1.0, buy_budget / buy_cost)
+                new_val = open_val - sells + buys * scale_b
+                trade_amt = np.abs(new_val - open_val)
+        turnover = float(trade_amt.sum()) / max(nav_open, 1e-12)
+        cost_dollars = float((trade_amt * cm[i]).sum()) if apply_costs else 0.0
+        cfrac = cost_dollars / max(nav_open, 1e-12)
+        # execute SHARE trades at the open mark
         with np.errstate(invalid="ignore", divide="ignore"):
-            r_on = np.where(np.isfinite(op[i]) & (op[i] > 0) & np.isfinite(pc[i]) & (pc[i] > 0),
-                            op[i] / pc[i] - 1.0, 0.0)
-            r_in = np.where(np.isfinite(close[i]) & np.isfinite(op[i]) & (op[i] > 0),
-                            close[i] / op[i] - 1.0, 0.0)
-        r_on, r_in = np.nan_to_num(r_on), np.nan_to_num(r_in)
-        tcost = float(np.abs(new - old).sum())
-        c = float(np.sum(np.abs(new - old) * cm[i]))
-        # Compound overnight (old actual holdings) then intraday (new actual holdings).
-        nav_open_factor = 1.0 + float(old @ r_on)
-        nav_intraday_factor = 1.0 + float(new @ r_in)
-        g = nav_open_factor * nav_intraday_factor - 1.0
+            shares_new = np.where(np.isfinite(open_px) & (open_px > 0), new_val / open_px, shares)
+        # for locked/suspended positions keep exact previous share count
+        shares_new = np.where(np.isclose(new_val, open_val, rtol=0.0, atol=1e-15), shares, shares_new)
+        shares_new = np.nan_to_num(shares_new, nan=0.0, posinf=0.0, neginf=0.0)
+        cash_close = nav_open - float(new_val.sum()) - cost_dollars
+
+        # Closing mark uses raw close when valid, otherwise the ffill close.
+        # A missing open together with a valid close is therefore captured in
+        # full at the close mark instead of being silently dropped.
+        close_val = float(np.sum(shares_new * np.where(np.isfinite(close[i]), close[i],
+                                 np.where(np.isfinite(last_valid_close[i]), last_valid_close[i], 0.0))))
+        nav_close = cash_close + close_val
+        ret = nav_close / max(nav_prev, 1e-12) - 1.0
+        meta = {"turnover": turnover, "cost": cfrac, "nav": nav_close,
+                "n_stale": int((~can_trade & (shares != 0.0)).sum()),
+                "n_untradeable": int((~can_trade).sum()),
+                "stale_value": float(np.where((~can_trade) & (shares != 0.0), open_val, 0.0).sum())}
+        return nav_close, shares_new, ret, meta
+
+    nav_g = 1.0; nav_n = 1.0
+    shares_g = np.zeros(m, dtype=float); shares_n = np.zeros(m, dtype=float)
+    for i in range(start, n):
+        nav_g, shares_g, rg, _ = _step(nav_g, shares_g, i, False)
+        nav_n, shares_n, rn, mn = _step(nav_n, shares_n, i, True)
         dt = cal[i]
-        gross.loc[dt], net.loc[dt] = g, g - c
-        turn.loc[dt], cost_s.loc[dt] = tcost, c
-        diag.append({"date": dt, "n_stale": int((~can & (old > 0)).sum()),
-                     "n_untradeable": int((~can).sum()),
-                     "turnover": tcost, "cost": c})
+        gross.loc[dt] = rg; net.loc[dt] = rn
+        turn.loc[dt] = mn["turnover"]; cost_s.loc[dt] = mn["cost"]
+        diag.append({"date": dt, "n_stale": mn["n_stale"], "n_untradeable": mn["n_untradeable"],
+                     "turnover": mn["turnover"], "cost": mn["cost"], "stale_value": mn["stale_value"], "nav": mn["nav"]})
     return {"gross": gross, "net": net, "turnover": turn, "cost": cost_s,
             "diagnostics": pd.DataFrame(diag)}
 
@@ -788,6 +833,7 @@ class PortfolioConfig:
     allow_substitution: bool = False
     execution_delay: int = 1
     universe: str = "all"
+    rollover_mode: str = "legacy"  # fixed-mode: legacy | replacement | netted
     description: str = ""
 
     def __post_init__(self):
@@ -888,6 +934,7 @@ class Backtester:
         nT, nS = len(cal), len(syms)
         O = prep["adj_open"].reindex(index=cal).to_numpy(float)
         C = prep["close_ffill"].reindex(index=cal).to_numpy(float)
+        ADJ_C = prep["adj_close"].reindex(index=cal).to_numpy(float)
         RAW_O = prep["Raw Open"].reindex(index=cal).to_numpy(float)
         ADV = prep["adv20_rs_m"].reindex(index=cal).to_numpy(float)
         VOL = prep["vol_20"].reindex(index=cal).to_numpy(float)
@@ -933,7 +980,9 @@ class Backtester:
                 held = i - p["i"]
                 r = RK[ip_local, j]
                 if cfg.mode == "fixed":
-                    if held >= cfg.holding_period:
+                    # Evaluate horizon exit on scheduled review boundaries.
+                    # This prevents unintended exits after a netted/replacement keep.
+                    if held >= cfg.holding_period and (i % cfg.holding_period == 0):
                         intended_exit.append((j, "horizon"))
                     continue
                 if not (np.isfinite(r) and r <= cfg.exit_rank):
@@ -949,23 +998,49 @@ class Backtester:
 
             # ---- intended entries -----------------------------------------
             intended_entry = []
-            review = (i % freq == 0) if cfg.mode == "continuous" else \
-                (held_review := (i % cfg.holding_period == 0))
+            rollover_mode = str(getattr(cfg, "rollover_mode", "replacement")).lower()
+            review = (i % freq == 0) if cfg.mode == "continuous" else (i % cfg.holding_period == 0)
             if review:
-                after_exits = len(holdings) - len(intended_exit)
-                slots = cfg.entry_n - after_exits
-                if slots > 0:
-                    cand = np.flatnonzero(SEL[ip_local] & np.isfinite(SC[ip_local]) &
-                                          ~np.isin(np.arange(nS), list(holdings)))
+                if cfg.mode == "fixed" and rollover_mode in ("replacement", "netted"):
+                    exit_set = {j for j, _ in intended_exit}
+                    cand = np.flatnonzero(SEL[ip_local] & np.isfinite(SC[ip_local]))
                     if cand.size:
                         cand = cand[np.argsort(-SC[ip_local, cand], kind="stable")]
-                        cand = cand[np.isfinite(RK[ip_local, cand]) &
-                                    (RK[ip_local, cand] <= cfg.entry_n)]
-                        n_new = min(slots, cand.size)
-                        if cfg.partial_rebalance < 1.0:
-                            cap = max(1, int(np.ceil(cfg.entry_n * cfg.partial_rebalance)))
-                            n_new = min(n_new, cap)
-                        intended_entry = list(cand[:n_new])
+                        cand = cand[np.isfinite(RK[ip_local, cand]) & (RK[ip_local, cand] <= cfg.entry_n)]
+                    target = list(cand[: max(0, int(cfg.entry_n))])
+                    target_set = set(target)
+                    if rollover_mode == "netted":
+                        intended_exit = [(j, why) for (j, why) in intended_exit if j not in target_set]
+                        for j in list(holdings.keys()):
+                            if j not in target_set and all(jj != j for jj, _ in intended_exit):
+                                intended_exit.append((j, "rebalance"))
+                        intended_entry = [j for j in target if j not in holdings]
+                    else:
+                        # replacement: allow same-symbol re-entry when independently selected
+                        intended_entry = [j for j in target if (j not in holdings) or (j in exit_set)]
+                    after_exits = len(holdings) - len(intended_exit)
+                    slots = max(0, int(cfg.entry_n) - after_exits)
+                    filtered = []
+                    for j in intended_entry:
+                        if j in holdings and j not in exit_set:
+                            continue
+                        filtered.append(j)
+                    intended_entry = filtered[:slots]
+                else:
+                    after_exits = len(holdings) - len(intended_exit)
+                    slots = cfg.entry_n - after_exits
+                    if slots > 0:
+                        cand = np.flatnonzero(SEL[ip_local] & np.isfinite(SC[ip_local]) &
+                                              ~np.isin(np.arange(nS), list(holdings)))
+                        if cand.size:
+                            cand = cand[np.argsort(-SC[ip_local, cand], kind="stable")]
+                            cand = cand[np.isfinite(RK[ip_local, cand]) &
+                                        (RK[ip_local, cand] <= cfg.entry_n)]
+                            n_new = min(slots, cand.size)
+                            if cfg.partial_rebalance < 1.0:
+                                cap = max(1, int(np.ceil(cfg.entry_n * cfg.partial_rebalance)))
+                                n_new = min(n_new, cap)
+                            intended_entry = list(cand[:n_new])
 
             # ---- execute exits at t+1 open --------------------------------
             for j, why in intended_exit:
@@ -1047,12 +1122,19 @@ class Backtester:
 
             # ---- daily MTM -------------------------------------------------
             mv, stale_count = 0.0, 0
+            stale_value = 0.0
             day_pos = []
             for j, p in holdings.items():
                 cl = C[i, j]
-                if not np.isfinite(cl):
+                raw_close = ADJ_C[i, j]
+                is_stale = (not np.isfinite(raw_close)) or (GP[i, j] > STALE_GAP)
+                if is_stale:
                     stale_count += 1
-                val = p["shares"] * (cl if np.isfinite(cl) else p["entry_px"])
+                # mark at last valid close (ffill) when suspended; if never had valid close, fall back to entry
+                mark = cl if np.isfinite(cl) else p["entry_px"]
+                val = p["shares"] * mark
+                if is_stale:
+                    stale_value += val
                 p["_val"] = val
                 mv += val
                 day_pos.append({

@@ -1,0 +1,48 @@
+{
+  "phase": "V3.4",
+  "baseline_sha": "6840f57ba39c306b7f54b62bd5633c839ff9eb2b",
+  "workspace_sha_at_generation": "uncommitted final V3.4 workspace (baseline 6840f57ba39c306b7f54b62bd5633c839ff9eb2b)",
+  "generated_utc": "2026-12-15T17:21:49.403667+00:00",
+  "master_seed": 20261215,
+  "tolerances": {
+    "atol": 1e-10,
+    "rtol": 1e-09
+  },
+  "real_data_reconciliation": {
+    "status": "NOT RUN",
+    "reason": "No local private PSX Parquet present; no substituted data used."
+  },
+  "private_data_committed": false,
+  "artifacts": [
+    {
+      "name": "ACCOUNTING_AUDIT_V34.md",
+      "sha256": "12a595d064c58a48103f92203dccbd1c90c44744b198a47b37d6010135c264d2",
+      "bytes": 2196
+    },
+    {
+      "name": "RECONCILIATION_REPORT.md",
+      "sha256": "3c99259ffca3ae90e636f6d8305400d65a699e217c15b3d2e18efe09bfd0bd72",
+      "bytes": 1912
+    },
+    {
+      "name": "ENGINE_ASSUMPTIONS.md",
+      "sha256": "e8b91817f29fba483d914480afd534b119f4bed1435b96233bcc8deaf46cba8e",
+      "bytes": 2383
+    },
+    {
+      "name": "reconciliation_summary.csv",
+      "sha256": "227b30ec65d3762cb285d627ef06e2e173dc49a3a66ef54ea5499baf59563b7d",
+      "bytes": 23662
+    },
+    {
+      "name": "randomized_test_summary.csv",
+      "sha256": "75a84f3f95a31749fca9298b6d004e8cfb076ccd3f5f7ff0b94fe7387f7ce823",
+      "bytes": 12837
+    },
+    {
+      "name": "regression_test_results.json",
+      "sha256": "c2d599f7abfb16b03d9c13efe9fd5b7882a973ca055263df8bba671768a01155",
+      "bytes": 1221
+    }
+  ]
+}
