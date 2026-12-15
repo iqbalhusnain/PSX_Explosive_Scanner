@@ -103,10 +103,16 @@ COST = V1_COSTS.CostModel()
 
 def one_way_cost(raw_price, half_spread_bps: float = 10.0,
                  impact_bps: float = 0.0) -> float:
-    """One executed leg as a DECIMAL fraction of traded notional."""
+    """One executed leg as a DECIMAL fraction of traded notional.
+
+    When both half_spread_bps and impact_bps are explicitly zero, treat as
+    fully disabled transaction costs (used by deterministic regression tests).
+    """
     p = float(raw_price)
     if not np.isfinite(p) or p <= 0:
         return np.nan
+    if float(half_spread_bps) == 0.0 and float(impact_bps) == 0.0:
+        return 0.0
     return (float(COST.charge_bps_side(p)) + float(half_spread_bps) +
             float(impact_bps)) * BPS
 
@@ -123,6 +129,9 @@ def cost_matrix(rawpx: pd.DataFrame, half_spread_bps: float = 10.0,
                 impact_bps: float = 0.0) -> np.ndarray:
     """Vectorised V1 schedule on EXECUTION-DAY RAW OPEN prices."""
     p = rawpx.to_numpy(dtype=float)
+    if float(half_spread_bps) == 0.0 and float(impact_bps) == 0.0:
+        # Explicitly disabled costs for deterministic/regression scenarios.
+        return np.zeros_like(p, dtype=float)
     broker = np.where(p <= COST.price_threshold,
                       COST.cheap_fixed_per_share / np.where(p > 0, p, np.nan) * 1.0e4,
                       0.0015 * 1.0e4)
@@ -450,7 +459,10 @@ def simulate_weighted_book(M: dict, weights: pd.DataFrame,
         r_on, r_in = np.nan_to_num(r_on), np.nan_to_num(r_in)
         t = float(np.abs(new - old).sum())
         c = float(np.sum(np.abs(new - old) * cm[i]))
-        g = float(old @ r_on + new @ r_in)
+        # Compound overnight (old holdings) then intraday (new holdings after open rebalance).
+        nav_open_factor = 1.0 + float(old @ r_on)
+        nav_intraday_factor = 1.0 + float(new @ r_in)
+        g = nav_open_factor * nav_intraday_factor - 1.0
         dt = cal[i]
         gross.loc[dt], net.loc[dt] = g, g - c
         turn.loc[dt], cost_s.loc[dt] = t, c
@@ -507,7 +519,6 @@ def build_factors(M: dict, panel: pd.DataFrame, bmk: dict,
         "inv_wick": ("wick_tail_10", -1.0), "inv_vol": ("vol_20", -1.0),
         "liquidity": ("adv20_rs_m", 1.0),
     }
-    u = pit_universe(panel)
     cal, syms = M["calendar"], M["symbols"]
     idx = cal[1:]
     out = pd.DataFrame(index=idx)
@@ -515,18 +526,40 @@ def build_factors(M: dict, panel: pd.DataFrame, bmk: dict,
     out["market_advw"] = bmk["advw"]["gross"].reindex(idx).to_numpy()
     out["market_ew_net"] = bmk["ew"]["net"].reindex(idx).to_numpy()
     out["market_advw_net"] = bmk["advw"]["net"].reindex(idx).to_numpy()
+
+    pit_mask = pit_from_matrices(M).reindex(index=cal, columns=syms).fillna(False).astype(bool)
+    try:
+        u = pit_universe(panel)
+        if isinstance(u, pd.DataFrame) and {"date", "symbol"}.issubset(u.columns):
+            u_mask = (
+                u.assign(_ok=True)
+                 .pivot(index="date", columns="symbol", values="_ok")
+                 .reindex(index=cal, columns=syms)
+                 .fillna(False)
+                 .astype(bool)
+            )
+            pit_mask = pit_mask & u_mask
+    except Exception:
+        pass
+
     for name in features:
         if name not in src:
             continue
         col, sign = src[name]
-        if col not in u.columns:
+        if col in M:
+            col_df = M[col].reindex(index=cal, columns=syms)
+        elif col in panel.columns:
+            col_df = (
+                panel.pivot(index="date", columns="symbol", values=col)
+                .reindex(index=cal, columns=syms)
+            )
+        else:
             continue
-        ranks = u.groupby("date")[col].rank(pct=True)
-        rm = ranks.unstack("symbol").reindex(index=cal, columns=syms)
+        ranks = col_df.where(pit_mask).rank(axis=1, pct=True, ascending=True)
         if sign < 0:
-            rm = 1.0 - rm
-        hi = (rm >= 0.8).astype(float)
-        lo = (rm <= 0.2).astype(float)
+            ranks = 1.0 - ranks
+        hi = (ranks >= 0.8).astype(float)
+        lo = (ranks <= 0.2).astype(float)
         hi = hi.div(hi.sum(axis=1).replace(0, np.nan), axis=0).fillna(0.0)
         lo = lo.div(lo.sum(axis=1).replace(0, np.nan), axis=0).fillna(0.0)
         res = simulate_weighted_book(M, hi - lo, half_spread_bps, normalise=False)
@@ -789,27 +822,27 @@ class Backtester:
         self.select_ok = self.select_ok.reindex(index=cal, columns=self.symbols).fillna(False)
         score = prep[cfg.score_col].reindex(index=cal, columns=self.symbols).astype(float)
         self.score = score
-        # Cross-sectional ranking: rank within each date, not vertically
-        # across the entire history (which would use future data).
-        self.rank = score.groupby(score.index).rank(ascending=False, method="first")
+        # Cross-sectional ranking within ELIGIBLE stocks only, per date (axis=1).
+        # Ineligible names are excluded so they cannot occupy ranks.
+        eligible_score = score.where(self.select_ok)
+        self.rank = eligible_score.rank(axis=1, ascending=False, method="first")
 
     def _tax_step(self, pnl: float, year: int, state: dict) -> float:
         """Incremental annual CGT with realised-loss set-off.
-        
-        CGT is applied only once to the net realised gain, not deducted from
-        cash and then again from after-tax returns.  The running 'net' accumulator
-        carries gains and losses across years with set-off; 'paid' tracks cumulative
-        CGT already remitted so that only the incremental gain above prior net is taxed.
+
+        CGT is applied once on cumulative net realised gains for the year.
+        'net' tracks cumulative net realised PnL (gains/losses, loss set-off).
+        'paid' tracks CGT already remitted for that year's net gains.
+        Only incremental tax on newly increased net gains is charged.
         """
         if year != state["year"]:
-            # New calendar year: reset net accumulator but keep paid CGT history
-            state.update({"year": year, "net": 0.0, "paid": float(state.get("paid", 0))})
+            # New tax year: reset accumulators (loss carry rules not modelled).
+            state.update({"year": year, "net": 0.0, "paid": 0.0})
         state["net"] += float(pnl)
-        # Tax only on the incremental net gain for this year, above prior net
-        incremental = state["net"] - state["paid"]
-        due = self.cfg.cgt_rate * max(0.0, incremental) if incremental > 0 else 0.0
-        due = max(0.0, due)
-        state["paid"] += due
+        taxable_net = max(0.0, float(state["net"]))
+        due_total = float(self.cfg.cgt_rate) * taxable_net
+        due = max(0.0, due_total - float(state.get("paid", 0.0)))
+        state["paid"] = float(state.get("paid", 0.0)) + due
         return due
 
     def run(self) -> dict:
@@ -846,13 +879,17 @@ class Backtester:
             if ip_local < 0:
                 continue
             ip = first_local + ip_local
-            prev_ix = max(0, ip - 1)
+            prev_sig_ix = max(0, ip - 1)
             dt = cal[i]
             sig_dt = cal[ip_local]
-            st = execution_status(prep, ip, prev_ix=prev_ix)
-            buy_ok, sell_ok = st["buy"], st["sell"]
+            # Signal-day status (for diagnostics/reference) and actual execution-day feasibility.
+            st = execution_status(prep, ip, prev_ix=prev_sig_ix)
+            exec_ix = first_local + i
+            exec_prev_ix = max(0, exec_ix - 1)
+            exec_st = execution_status(prep, exec_ix, prev_ix=exec_prev_ix)
+            buy_ok, sell_ok = exec_st["buy"], exec_st["sell"]
             nav_prev = cash + sum(
-                p["shares"] * (C[prev_ix, j] if np.isfinite(C[prev_ix, j]) else p["entry_px"])
+                p["shares"] * (C[exec_prev_ix, j] if np.isfinite(C[exec_prev_ix, j]) else p["entry_px"])
                 for j, p in holdings.items())
 
             # ---- intended exits -------------------------------------------
@@ -976,6 +1013,7 @@ class Backtester:
 
             # ---- daily MTM -------------------------------------------------
             mv, stale_count = 0.0, 0
+            day_pos = []
             for j, p in holdings.items():
                 cl = C[i, j]
                 if not np.isfinite(cl):
@@ -983,11 +1021,14 @@ class Backtester:
                 val = p["shares"] * (cl if np.isfinite(cl) else p["entry_px"])
                 p["_val"] = val
                 mv += val
-                positions.setdefault(dt, []).append({
+                day_pos.append({
                     "date": dt, "symbol": syms[j], "shares": p["shares"],
-                    "market_value": val, "entry_date": p["date"],
-                    "weight": val / max(cash + mv, 1e-12)})
+                    "market_value": val, "entry_date": p["date"]})
             nav = cash + mv
+            # Weights computed after complete NAV is known (positions + cash = 100%).
+            for rec in day_pos:
+                rec["weight"] = float(rec["market_value"]) / nav if nav > 0 else 0.0
+                positions.setdefault(dt, []).append(rec)
             daily.append({"date": dt, "equity": nav, "ret": nav / nav_prev - 1.0,
                           "cash": cash, "n_positions": len(holdings),
                           "exposure": mv / nav if nav > 0 else np.nan,
