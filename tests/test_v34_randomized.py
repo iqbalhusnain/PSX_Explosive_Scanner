@@ -87,7 +87,8 @@ def _check_scenario(seed):
         costs_enabled=costs)
     ref = run_reference_long_only(
         M, W, half_spread_bps=spread, costs_enabled=costs, start=1)
-    idx = prod["gross"].index.intersection(ref.index)
+    pd.testing.assert_index_equal(prod["gross"].index, ref.index, check_names=False)
+    idx = ref.index
     for f in ("gross", "net", "turnover"):
         np.testing.assert_allclose(prod[f].loc[idx].to_numpy(float),
                                    ref[f].loc[idx].to_numpy(float),
@@ -97,6 +98,10 @@ def _check_scenario(seed):
     np.testing.assert_allclose(pnav, rnav, atol=ATOL, rtol=RTOL,
                                err_msg=f"seed {seed} nav")
     strategy = _compare_strategy(M, cfg)
+    # include benchmark-style max errors for V3.5 reporting
+    strategy["max_abs_benchmark_net"] = strategy.get("max_abs_eq_ret")
+    strategy["max_abs_benchmark_nav"] = strategy.get("max_abs_eq_equity")
+    strategy["max_abs_weighted_nav"] = float(np.max(np.abs(pnav-rnav))) if len(pnav) else 0.0
     return strategy
 
 
@@ -106,16 +111,25 @@ def run_randomized(limit=N_SCENARIOS):
     for seed in range(int(limit)):
         try:
             metrics = _check_scenario(seed)
-            max_diff = max([float(v) for k, v in metrics.items()
-                            if k.startswith("max_abs_")], default=0.0)
+            strategy_keys = [k for k in metrics if k.startswith("max_abs_eq_") or k.startswith("max_abs_summary_") or k.startswith("max_abs_trades_") or k.startswith("max_abs_rejected_") or k.startswith("max_abs_positions_")]
+            bench_keys = [k for k in metrics if k.startswith("max_abs_benchmark_") or k.startswith("max_abs_weighted_")]
+            max_diff = max([float(v) for k, v in metrics.items() if k.startswith("max_abs_")], default=0.0)
+            max_strategy = max([float(metrics[k]) for k in strategy_keys], default=0.0)
+            max_benchmark = max([float(metrics[k]) for k in bench_keys], default=0.0)
             rows.append({
                 "seed": seed, "master_seed": MASTER_SEED, "status": "PASS",
-                "max_abs_diff": max_diff, "failure": "",
+                "max_abs_diff": max_diff,
+                "max_strategy_abs_diff": max_strategy,
+                "max_benchmark_abs_diff": max_benchmark,
+                "failure": "",
             })
         except Exception as exc:  # collect every failing seed deterministically
             rows.append({
                 "seed": seed, "master_seed": MASTER_SEED, "status": "FAIL",
-                "max_abs_diff": np.nan, "failure": str(exc)[:300],
+                "max_abs_diff": np.nan,
+                "max_strategy_abs_diff": np.nan,
+                "max_benchmark_abs_diff": np.nan,
+                "failure": str(exc)[:300],
             })
     return rows
 

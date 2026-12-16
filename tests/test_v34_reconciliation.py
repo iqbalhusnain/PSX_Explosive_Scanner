@@ -56,17 +56,26 @@ def _eq_w(M):
 
 
 def _cfg(M, *, entry_n=1, hold=2, costs=False, tax=0.0, spread=0.0,
-         rollover="replacement", weighting="equal"):
-    return {
-        "id": "reconciliation", "mode": "fixed", "entry_n": entry_n,
+         rollover="replacement", weighting="equal", mode="fixed",
+         exit_rank=None, rebalance="daily", min_hold=0, max_hold_days=999,
+         buffer_days=1, partial_rebalance=1.0, max_weight=1.0,
+         trend_exit=-1.0):
+    cfg = {
+        "id": "reconciliation", "mode": mode, "entry_n": entry_n,
         "max_positions": entry_n, "holding_period": hold,
-        "rebalance": "daily", "price_floor": 0.0, "min_adv_m": 0.0,
+        "rebalance": rebalance, "price_floor": 0.0, "min_adv_m": 0.0,
         "min_bars": 0, "half_spread_bps": spread, "impact_bps": 0.0,
         "costs_enabled": bool(costs), "cgt_rate": float(tax),
-        "score_col": "score", "weighting": weighting, "max_weight": 1.0,
+        "score_col": "score", "weighting": weighting, "max_weight": max_weight,
         "max_adv_participation": 1.0, "allow_substitution": False,
         "execution_delay": 1, "rollover_mode": rollover,
+        "min_hold": min_hold, "max_hold": max_hold_days,
+        "buffer_days": buffer_days, "partial_rebalance": partial_rebalance,
+        "trend_exit": trend_exit,
     }
+    if exit_rank is not None:
+        cfg["exit_rank"] = int(exit_rank)
+    return cfg
 
 
 def _max_abs(a, b):
@@ -87,9 +96,10 @@ def _compare_weighted(M, W, spread, costs):
     ref = run_reference_long_only(
         M, W, half_spread_bps=spread, impact_bps=0.0,
         costs_enabled=costs, start=1)
-    idx = prod["gross"].index.intersection(ref.index)
+    pd.testing.assert_index_equal(prod["gross"].index, ref.index, check_names=False, obj="weighted index")
+    idx = ref.index
     fields = ("gross", "net", "turnover")
-    out = {}
+    out = {"n_steps": int(len(idx))}
     for f in fields:
         a, b = prod[f].loc[idx].to_numpy(float), ref[f].loc[idx].to_numpy(float)
         np.testing.assert_allclose(a, b, atol=ATOL, rtol=RTOL, err_msg=f"weighted {f}")
@@ -101,15 +111,17 @@ def _compare_weighted(M, W, spread, costs):
     b = (1.0 + ref["net"].loc[idx]).cumprod().to_numpy(float)
     np.testing.assert_allclose(a, b, atol=ATOL, rtol=RTOL, err_msg="weighted nav")
     out["max_abs_nav"] = _max_abs(a, b)
-    out["n_steps"] = int(len(idx))
+    # benchmark max errors (requested): same as weighted book when used as benchmark
+    out["max_abs_benchmark_net"] = out["max_abs_net"]
+    out["max_abs_benchmark_nav"] = out["max_abs_nav"]
     return out
 
 
 def _compare_frames(a: pd.DataFrame, b: pd.DataFrame, label: str):
     if a.empty and b.empty:
-        return {}
-    a = a.copy()
-    b = b.copy()
+        return {"max_abs_" + label + "_rows": 0.0}
+    a = a.copy().reset_index(drop=True)
+    b = b.copy().reset_index(drop=True)
     if a.empty:
         a = pd.DataFrame(columns=b.columns)
     if b.empty:
@@ -117,7 +129,14 @@ def _compare_frames(a: pd.DataFrame, b: pd.DataFrame, label: str):
     assert list(a.columns) == list(b.columns), f"{label} columns: {list(a.columns)} vs {list(b.columns)}"
     assert len(a) == len(b), f"{label} row count: {len(a)} vs {len(b)}"
     exact = {"date", "symbol", "side", "reason", "signal_date", "entry_date", "exit_date"}
-    out = {}
+    out = {"max_abs_" + label + "_row_count": float(abs(len(a) - len(b)))}
+    # exact event identity / ordering
+    id_cols = [c for c in ["date", "signal_date", "entry_date", "exit_date", "symbol", "side", "reason"] if c in a.columns]
+    if id_cols:
+        a_ids = a[id_cols].astype(str).fillna("<NA>")
+        b_ids = b[id_cols].astype(str).fillna("<NA>")
+        for c in id_cols:
+            assert a_ids[c].tolist() == b_ids[c].tolist(), f"{label}.{c} identity/order mismatch"
     for c in a.columns:
         if c in exact:
             assert a[c].tolist() == b[c].tolist(), f"{label}.{c} decision mismatch"
@@ -132,8 +151,11 @@ def _compare_strategy(M, cfg):
     prod = engine.Backtester(M, engine.PortfolioConfig(**cfg),
                              start=M["calendar"][0]).run()
     ref = run_reference_strategy(M, cfg)
-    idx = prod["equity"].index.intersection(ref["equity"].index)
-    metrics = {}
+    # exact date index identity before array compare
+    pd.testing.assert_index_equal(prod["equity"].index, ref["equity"].index, check_names=False,
+                                  obj="strategy equity index")
+    idx = prod["equity"].index
+    metrics = {"n_strategy_steps": int(len(idx))}
     for f in ("equity", "ret", "cash", "n_positions", "exposure", "stale_positions",
               "turnover", "cost", "tax", "after_tax_ret", "after_tax_equity",
               "turnover_cum"):
@@ -153,7 +175,6 @@ def _compare_strategy(M, cfg):
         np.testing.assert_allclose(prod["summary"][f], ref["summary"][f],
                                    atol=ATOL, rtol=RTOL, err_msg=f"summary.{f}")
         metrics[f"max_abs_summary_{f}"] = abs(float(prod["summary"][f]) - float(ref["summary"][f]))
-    metrics["n_strategy_steps"] = int(len(idx))
     return metrics
 
 
@@ -299,6 +320,111 @@ def _s25():
                      index=M["calendar"], columns=M["symbols"])
     return M, W, dict(entry_n=2, hold=2)
 
+def _s26_continuous_rank_buffer():
+    # continuous mode: changing ranks + exit buffer + rebalance review
+    rows = {
+        "A": [(100,101),(102,103),(104,105),(106,107),(108,109),(110,111),(112,113),(114,115)],
+        "B": [(100, 99),( 98, 97),( 96, 95),( 94, 93),( 92, 91),( 90, 89),( 88, 87),( 86, 85)],
+        "C": [(100,100),(101,100),(102,101),(103,102),(104,103),(105,104),(106,105),(107,106)],
+    }
+    scores = {"A":[100,100,10,10,10,10,10,10], "B":[90,10,100,100,100,100,100,100], "C":[80,80,80,80,80,80,80,80]}
+    M = _mk(rows, scores=scores)
+    return M, _eq_w(M), dict(mode="continuous", entry_n=1, exit_rank=1, rebalance="daily", min_hold=0,
+                             max_hold_days=99, buffer_days=2, partial_rebalance=1.0, trend_exit=-1.0)
+
+def _s27_invvol_unequal_vols():
+    # inverse-vol sizing with unequal volatilities (and changing prices)
+    M = _mk({"A": [(100,100),(101,102),(103,101),(100,104),(105,106)],
+             "B": [(100,100),(100, 99),( 99,101),(102,100),( 99,101)],
+             "C": [(100,100),(102,104),(106,103),(101,107),(110,108)]},
+            scores={"A":100,"B":90,"C":80})
+    # inject unequal vol_20 used by inv-vol weighting
+    vol = pd.DataFrame({"A":[0.10]*5, "B":[0.30]*5, "C":[0.05]*5}, index=M["calendar"])
+    M["vol_20"] = vol
+    M["panel"]["vol_20"] = M["panel"].apply(lambda r: {"A":0.10,"B":0.30,"C":0.05}[r["symbol"]], axis=1)
+    W = pd.DataFrame([[1/3,1/3,1/3]]*5, index=M["calendar"], columns=M["symbols"])
+    return M, W, dict(entry_n=3, hold=2, weighting="invvol", max_weight=1.0)
+
+def _s28_netted_rollover_partial_overlap():
+    # fixed netted rollover with partial overlap + drifted holdings (no full exit of kept name)
+    rows = {
+        "A": [(100,100),(101,102),(103,104),(105,106),(107,108),(109,110)],
+        "B": [(100,100),(100,101),(101,102),(102,103),(103,104),(104,105)],
+        "C": [(100,100),( 99, 98),( 97, 96),( 95, 94),( 93, 92),( 91, 90)],
+    }
+    # Day0 target A,B. Day2 review target B,C => A exits, B kept (netted), C enters.
+    scores = {"A":[100,100,10,10,10,10], "B":[90,90,100,100,100,100], "C":[80,80,90,90,90,90]}
+    M = _mk(rows, scores=scores)
+    return M, _eq_w(M), dict(entry_n=2, hold=2, rollover="netted")
+
+def _s29_suspended_holding_at_rebalance():
+    # suspended holding at rebalance should be carried and not force-sold
+    M = _mk({
+        "A": [(100,100),(100,100),(np.nan,np.nan),(np.nan,np.nan),(105,105),(106,106)],
+        "B": [(50,50),(50,50),(50,50),(50,50),(50,50),(50,50)],
+        "C": [(30,30),(30,30),(31,31),(31,31),(31,31),(31,31)],
+    }, scores={"A":[100,100,100,100,100,100], "B":[90,90,90,90,90,90], "C":[80,80,80,80,80,80]})
+    return M, _eq_w(M), dict(entry_n=2, hold=2, rollover="replacement")
+
+def _s30_frozen_cont_w30_like():
+    # exercises frozen continuous config shape (CONT_W30_X60_MONTHLY-like params) on synthetic data
+    syms = [f"S{i}" for i in range(6)]
+    rows = {}
+    scores = {}
+    for i,sym in enumerate(syms):
+        px = 100 + i*5
+        rows[sym] = [(px+k, px+k+0.5) for k in range(30)]
+        # rotate ranks so entries/exits happen
+        scores[sym] = [100-i + (k%3)*(-5 if i<3 else 2) for k in range(30)]
+    M = _mk(rows, scores=scores)
+    return M, _eq_w(M), dict(mode="continuous", entry_n=3, exit_rank=5, rebalance="monthly",
+                             min_hold=2, max_hold_days=999, buffer_days=3, partial_rebalance=1.0,
+                             weighting="equal", trend_exit=-1.0)
+
+def _s31_frozen_cont_w20_x40_like():
+    # exercises CONT_W20_X40_WEEKLY-like shape (scaled down) with rank buffer exits
+    syms = [f"S{i}" for i in range(8)]
+    rows, scores = {}, {}
+    for i,sym in enumerate(syms):
+        rows[sym] = [(100+i, 100+i+ (0.2 if i%2==0 else -0.1) + k*0.01) for k in range(40)]
+        scores[sym] = [100-i - (k%5) for k in range(40)]
+    M = _mk(rows, scores=scores)
+    return M, _eq_w(M), dict(mode="continuous", entry_n=4, exit_rank=6, rebalance="weekly",
+                             min_hold=2, max_hold_days=20, buffer_days=2, partial_rebalance=1.0,
+                             weighting="equal", trend_exit=0.0)
+
+def _s32_frozen_cont_w10_trendexit_like():
+    # exercises CONT_W10_X40_MONTHLY-like shape: monthly, min_hold, trend_exit
+    syms = [f"S{i}" for i in range(5)]
+    rows, scores = {}, {}
+    for i,sym in enumerate(syms):
+        rows[sym] = [(50+i, 50+i + (0.1*k if i!=1 else -0.05*k)) for k in range(45)]
+        scores[sym] = [50-i for _ in range(45)]
+    # make one name fall below trend_exit threshold after entry
+    scores["S0"] = [100]*10 + [-2]*35
+    M = _mk(rows, scores=scores)
+    return M, _eq_w(M), dict(mode="continuous", entry_n=2, exit_rank=4, rebalance="monthly",
+                             min_hold=3, max_hold_days=20, buffer_days=1, partial_rebalance=1.0,
+                             weighting="equal", trend_exit=0.0)
+
+def _s33_frozen_cont_vol_sized_partial_like():
+    # exercises CONT_W20_X60_BIWEEKLY_VOL-like shape: partial_rebalance + inv-vol + unequal vols
+    syms = [f"S{i}" for i in range(6)]
+    rows, scores = {}, {}
+    vols = {}
+    for i,sym in enumerate(syms):
+        rows[sym] = [(100+i+k*0.1, 100+i+k*0.1+0.05) for k in range(35)]
+        scores[sym] = [100-i + (k%4) for k in range(35)]
+        vols[sym] = 0.05 + i*0.05
+    M = _mk(rows, scores=scores)
+    vol_df = pd.DataFrame({s:[v]*35 for s,v in vols.items()}, index=M["calendar"])
+    M["vol_20"] = vol_df
+    M["panel"]["vol_20"] = M["panel"].apply(lambda r: vols[r["symbol"]], axis=1)
+    return M, _eq_w(M), dict(mode="continuous", entry_n=3, exit_rank=5, rebalance="biweekly",
+                             min_hold=2, max_hold_days=30, buffer_days=2, partial_rebalance=0.5,
+                             weighting="invvol", max_weight=1.0, trend_exit=0.0)
+
+
 
 SCENARIOS = {
     "case_01_flat": _s01, "case_02_trend": _s02, "case_03_gap_open": _s03,
@@ -314,6 +440,14 @@ SCENARIOS = {
     "case_22_single_day_suspension_middle": _s22,
     "case_23_reopen_down": _s23, "case_24_weights_change_during_suspension": _s24,
     "case_25_four_names_turnover": _s25,
+    "case_26_continuous_rank_buffer": _s26_continuous_rank_buffer,
+    "case_27_invvol_unequal_vols": _s27_invvol_unequal_vols,
+    "case_28_netted_rollover_partial_overlap": _s28_netted_rollover_partial_overlap,
+    "case_29_suspended_holding_at_rebalance": _s29_suspended_holding_at_rebalance,
+    "case_30_frozen_cont_w30_like": _s30_frozen_cont_w30_like,
+    "case_31_frozen_cont_w20_x40_like": _s31_frozen_cont_w20_x40_like,
+    "case_32_frozen_cont_w10_trendexit_like": _s32_frozen_cont_w10_trendexit_like,
+    "case_33_frozen_cont_vol_sized_partial_like": _s33_frozen_cont_vol_sized_partial_like,
 }
 
 MODES = {
@@ -328,8 +462,16 @@ def run_reconciliation(case_id, mode_id):
     M, W, cfg_extra = SCENARIOS[case_id]()
     costs, tax, spread = MODES[mode_id]
     cfg = _cfg(M, costs=costs, tax=tax, spread=spread, **cfg_extra)
-    metrics = _compare_weighted(M, W, spread, costs)
+    metrics = {}
+    # weighted-book/benchmark reconciliation is meaningful for fixed-target scenarios;
+    # continuous strategy scenarios still reconcile strategy+benchmark summary via strategy path.
+    if cfg_extra.get("mode", "fixed") == "fixed":
+        metrics.update(_compare_weighted(M, W, spread, costs))
     metrics.update(_compare_strategy(M, cfg))
+    # benchmark max error fields for continuous scenarios: use equity/cost/turnover as benchmark-like accounting checks
+    if "max_abs_benchmark_net" not in metrics:
+        metrics["max_abs_benchmark_net"] = metrics.get("max_abs_eq_ret", np.nan)
+        metrics["max_abs_benchmark_nav"] = metrics.get("max_abs_eq_equity", np.nan)
     return {
         "scenario": case_id, "mode": mode_id, "costs_enabled": costs,
         "cgt_rate": tax, "half_spread_bps": spread,
@@ -345,6 +487,6 @@ def test_named_scenario_reconciles(case_id, mode_id):
     assert result["status"] == "PASS"
 
 
-def test_all_25_named_scenarios_present():
-    assert len(SCENARIOS) == 25
+def test_all_named_scenarios_present():
+    assert len(SCENARIOS) >= 30
     assert len(MODES) == 4

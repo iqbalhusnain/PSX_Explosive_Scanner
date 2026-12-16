@@ -279,18 +279,24 @@ def independent_tax_step(pnl: float, year: int, state: dict) -> float:
     return float(due)
 
 
-def run_reference_strategy(M, cfg):
-    """Independent fixed-mode share+cash reference for Backtester.run().
+def _freq(s):
+    return {"daily": 1, "weekly": 5, "biweekly": 10, "monthly": 21}.get(str(s).lower(), 5)
 
+
+def run_reference_strategy(M, cfg):
+    """Independent share+cash reference for Backtester.run().
+
+    Supports fixed and continuous modes used by frozen V3/V4 candidates.
     `cfg` is a plain dict of exogenous configuration values. The reference
     derives eligibility, ranking, orders, fills, costs, CGT and daily MTM with
     explicit loops; it does not import or call any production function.
     """
+    mode = str(cfg.get("mode", "continuous")).lower()
     cal, syms = M["calendar"], M["symbols"]
     nT, nS = len(cal), len(syms)
     delay = max(1, int(cfg.get("execution_delay", 1)))
     entry_n = int(cfg["entry_n"])
-    hold = int(cfg["holding_period"])
+    hold = int(cfg.get("holding_period") or 0)
     rollover = str(cfg.get("rollover_mode", "replacement")).lower()
     costs_enabled = bool(cfg.get("costs_enabled", True))
     half_spread = float(cfg.get("half_spread_bps", 10.0))
@@ -299,6 +305,14 @@ def run_reference_strategy(M, cfg):
     weighting = str(cfg.get("weighting", "equal"))
     max_weight = float(cfg.get("max_weight", 1.0))
     score_col = cfg.get("score_col", "score")
+    allow_substitution = bool(cfg.get("allow_substitution", False))
+    exit_rank = int(cfg.get("exit_rank", entry_n))
+    buffer_days = int(cfg.get("buffer_days", 1))
+    min_hold = int(cfg.get("min_hold", 0))
+    max_hold_days = int(cfg.get("max_hold", 999))
+    trend_exit = float(cfg.get("trend_exit", -1.0))
+    partial_rebalance = float(cfg.get("partial_rebalance", 1.0))
+    freq = _freq(cfg.get("rebalance", "weekly"))
 
     O = _matrix(M, "adj_open")
     C = _matrix(M, "close_ffill")
@@ -335,6 +349,7 @@ def run_reference_strategy(M, cfg):
     cash, holdings, prev_nav = 1.0, {}, 1.0
     equity_rows, trade_rows, reject_rows, pos_rows = [], [], [], []
     after_tax_equity = 1.0
+    bad = {}
 
     for i in range(1, nT):
         ip = i - delay
@@ -344,39 +359,73 @@ def run_reference_strategy(M, cfg):
         nav_prev = float(prev_nav)
 
         intended_exit = []
-        if hold > 0 and (i % hold == 0):
+        if mode == "fixed":
+            if hold > 0 and (i % hold == 0):
+                for j, p in holdings.items():
+                    if i - p["i"] >= hold:
+                        intended_exit.append((j, "horizon"))
+        else:
             for j, p in holdings.items():
-                if i - p["i"] >= hold:
-                    intended_exit.append((j, "horizon"))
+                held = i - p["i"]
+                r = rank[ip, j]
+                if not (np.isfinite(r) and r <= exit_rank):
+                    bad[j] = bad.get(j, 0) + 1
+                else:
+                    bad[j] = 0
+                buffered = bad.get(j, 0) >= buffer_days
+                sc = SCORE[ip, j]
+                trend = np.isfinite(sc) and sc < trend_exit
+                if held >= max_hold_days or trend or (buffered and held >= min_hold):
+                    why = "max_hold" if held >= max_hold_days else "trend" if trend else "rank"
+                    intended_exit.append((j, why))
 
         intended_entry = []
-        if hold > 0 and (i % hold == 0):
-            exit_set = {j for j, _ in intended_exit}
-            cand = np.flatnonzero(sel[ip] & np.isfinite(SCORE[ip]))
-            if cand.size:
-                cand = cand[np.argsort(-SCORE[ip, cand], kind="stable")]
-                cand = cand[np.isfinite(rank[ip, cand]) & (rank[ip, cand] <= entry_n)]
-            target = [int(j) for j in cand[:entry_n]]
-            target_set = set(target)
-            if rollover == "netted":
-                intended_exit = [(j, why) for j, why in intended_exit if j not in target_set]
-                exit_reasons = {j for j, _ in intended_exit}
-                for j in list(holdings.keys()):
-                    if j not in target_set and j not in exit_reasons:
-                        intended_exit.append((j, "rebalance"))
-                intended_entry = [j for j in target if j not in holdings]
-            elif rollover == "replacement":
-                intended_entry = [j for j in target if j not in holdings or j in exit_set]
-            else:  # legacy fixed-cohort semantics
-                intended_entry = [j for j in target if j not in holdings]
-            after_exits = len(holdings) - len(intended_exit)
-            slots = max(0, entry_n - after_exits)
-            filtered = []
-            for j in intended_entry:
-                if j in holdings and j not in exit_set:
-                    continue
-                filtered.append(j)
-            intended_entry = filtered[:slots]
+        review = (i % hold == 0) if mode == "fixed" else (i % freq == 0)
+        if review and (mode == "fixed" or True):
+            if mode == "fixed":
+                exit_set = {j for j, _ in intended_exit}
+                cand = np.flatnonzero(sel[ip] & np.isfinite(SCORE[ip]))
+                if cand.size:
+                    cand = cand[np.argsort(-SCORE[ip, cand], kind="stable")]
+                    cand = cand[np.isfinite(rank[ip, cand]) & (rank[ip, cand] <= entry_n)]
+                target = [int(j) for j in cand[:entry_n]]
+                target_set = set(target)
+                if rollover == "netted":
+                    intended_exit = [(j, why) for j, why in intended_exit if j not in target_set]
+                    exit_reasons = {j for j, _ in intended_exit}
+                    for j in list(holdings.keys()):
+                        if j not in target_set and j not in exit_reasons:
+                            intended_exit.append((j, "rebalance"))
+                    intended_entry = [j for j in target if j not in holdings]
+                elif rollover == "replacement":
+                    intended_entry = [j for j in target if j not in holdings or j in exit_set]
+                else:  # legacy fixed-cohort semantics
+                    intended_entry = [j for j in target if j not in holdings]
+                after_exits = len(holdings) - len(intended_exit)
+                slots = max(0, entry_n - after_exits)
+                filtered = []
+                for j in intended_entry:
+                    if j in holdings and j not in exit_set:
+                        continue
+                    filtered.append(j)
+                intended_entry = filtered[:slots]
+            else:
+                after_exits = len(holdings) - len(intended_exit)
+                slots = entry_n - after_exits
+                if slots > 0:
+                    held_keys = np.array(list(holdings.keys()), dtype=int)
+                    mask = sel[ip] & np.isfinite(SCORE[ip])
+                    if held_keys.size:
+                        mask[held_keys] = False
+                    cand = np.flatnonzero(mask)
+                    if cand.size:
+                        cand = cand[np.argsort(-SCORE[ip, cand], kind="stable")]
+                        cand = cand[np.isfinite(rank[ip, cand]) & (rank[ip, cand] <= entry_n)]
+                        n_new = min(slots, cand.size)
+                        if partial_rebalance < 1.0:
+                            cap = max(1, int(np.ceil(entry_n * partial_rebalance)))
+                            n_new = min(n_new, cap)
+                        intended_entry = [int(j) for j in cand[:n_new]]
 
         buy_ok, sell_ok = independent_execution_flags(M, i)
         turn_day = 0.0
@@ -391,6 +440,7 @@ def run_reference_strategy(M, cfg):
                                     "side": "EXIT", "reason": "locked_or_stale", "price": O[i, j]})
                 continue
             p = holdings.pop(j)
+            bad.pop(j, None)
             cst = float(cm[i, j])
             notional = p["shares"] * O[i, j]
             proceeds = notional * (1.0 - cst)
@@ -414,8 +464,15 @@ def run_reference_strategy(M, cfg):
 
         if intended_entry:
             if weighting == "invvol":
-                v = np.array([VOL[ip, j] if np.isfinite(VOL[ip, j]) and VOL[ip, j] > 0
-                              else np.nanmedian(VOL[ip, intended_entry]) for j in intended_entry])
+                vols = []
+                for j in intended_entry:
+                    v = VOL[ip, j]
+                    if not (np.isfinite(v) and v > 0):
+                        # fallback to nanmedian over intended entries
+                        vv = [VOL[ip, k] for k in intended_entry if np.isfinite(VOL[ip, k]) and VOL[ip, k] > 0]
+                        v = float(np.nanmedian(vv)) if vv else 1.0
+                    vols.append(v)
+                v = np.array(vols, dtype=float)
                 iv = 1.0 / np.where(np.isfinite(v) & (v > 0), v, 1.0)
                 w = np.clip(iv / iv.sum(), 0.0, max_weight)
                 w = w / w.sum()
@@ -425,7 +482,7 @@ def run_reference_strategy(M, cfg):
                 if j in holdings:
                     continue
                 if not buy_ok[j]:
-                    if not bool(cfg.get("allow_substitution", False)):
+                    if not allow_substitution:
                         reject_rows.append({"date": dt, "signal_date": sig_dt,
                                             "symbol": syms[j], "side": "ENTRY",
                                             "reason": "locked_or_stale", "price": O[i, j]})

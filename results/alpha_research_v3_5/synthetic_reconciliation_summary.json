@@ -1,0 +1,14 @@
+{
+  "named_total": 132,
+  "named_pass": 132,
+  "named_max_abs_diff_all": 1.3322676295501878e-15,
+  "named_max_strategy_abs_diff": 0.0,
+  "named_max_benchmark_abs_diff": 1.3322676295501878e-15,
+  "randomized_master_seed": 20261215,
+  "randomized_total": 500,
+  "randomized_pass": 500,
+  "randomized_fail": [],
+  "randomized_max_abs_diff": 1.7763568394002505e-15,
+  "randomized_max_strategy_abs_diff": 1.0408340855860843e-17,
+  "randomized_max_benchmark_abs_diff": 1.7763568394002505e-15
+}
