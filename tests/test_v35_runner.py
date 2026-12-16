@@ -271,6 +271,25 @@ def test_benchmark_reconciliation_synthetic_distinguishable():
         assert out['sessions_compared'] > 0
 
 
+def test_reference_benchmarks_match_production_pit_universe():
+    panel = _make_synthetic_panel(n_days=60, n_syms=4)
+    M = E.prepare_matrices(panel)
+    # These filters are part of production PIT universe but were omitted from the
+    # independent benchmark universe in the first real-data run.
+    M['eligible'].iloc[10, 1] = False
+    M['extreme_move'].iloc[11, 2] = True
+    M['Volume'].iloc[12, 3] = 0.0
+    prod_valid = E.pit_from_matrices(M, min_price=20.0, min_adv_m=25.0, min_bars=1)
+    ref = build_reference_benchmarks(M, half_spread_bps=10.0, min_price=20.0,
+                                     min_adv_m=25.0, min_bars=1, costs_enabled=True)
+    pd.testing.assert_frame_equal(ref['universe'], prod_valid)
+    for name in ['ew', 'advw']:
+        out = compare_benchmark(name, E.build_benchmarks(
+            M, half_spread_bps=10.0, min_price=20.0, min_adv_m=25.0,
+            min_bars=1, costs_enabled=True)[name], ref[name])
+        assert out['pass'] is True, out['first_mismatch']
+
+
 def test_cli_missing_input_nonzero_writes_summary(tmp_path):
     out = tmp_path / 'out'
     cmd = [sys.executable, 'results/alpha_research_v3_5/run_historical_reconciliation.py',

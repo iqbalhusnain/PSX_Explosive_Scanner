@@ -1,0 +1,28 @@
+# Sanitized temp-builder copy changes (local rebuild only; originals unchanged)
+
+These are the only content differences between repo builders and temporary local copies used to rebuild the private panel. Absolute local paths were substituted for sanitized placeholders; no private data was committed.
+
+## build_daily.py
+- DAILY_DIR = r"<DAILY_DATA_DIR>"
++ DAILY_DIR = r"<LOCAL_PSX_YF_STOCK_PRICES_CLEAN_DIR>"   # local raw per-symbol parquet source
+
+## v2lib.py
+- V1 = r"<V1_RESEARCH_DIR>"
+- DAILY_DIR = r"<DAILY_DATA_DIR>"
+- INTRADAY_DIR = r"<INTRADAY_DATA_DIR>"
+- SECTOR_JSON = r"<SECTOR_JSON>"
++ V1 = r"<TEMP_BUILD_DIR_CONTAINING_costs.py>"
++ DAILY_DIR = r"<LOCAL_PSX_YF_STOCK_PRICES_CLEAN_DIR>"
++ INTRADAY_DIR = r"<LOCAL_INTRADAY_DIR_OPTIONAL>"
++ SECTOR_JSON = r"<LOCAL_SYM_SECTOR_JSON>"               # local PSX symbol->sector map
+
+## v3lib.py
+- V2_DIR = Path(os.environ.get("V2_DIR", str(HERE.parent / "alpha_research_v2")))
+- V1_DIR = Path(os.environ.get("V1_DIR", str(HERE.parent / "alpha_research_20261214")))
++ V2_DIR = Path(os.environ.get("V2_DIR", r"<TEMP_BUILD_DIR_WITH_V2_OUTPUTS>"))
++ V1_DIR = Path(os.environ.get("V1_DIR", r"<TEMP_BUILD_DIR_CONTAINING_costs.py>"))
+
+## Copied verbatim (no content changes)
+- build_features.py
+- build_v3_dataset.py
+- results/alpha_research_v3_1/costs.py (copied into temp build dir for v2lib cost import)

@@ -366,17 +366,28 @@ def _bench_to_df(bmk_obj) -> pd.DataFrame:
 
 
 def build_reference_benchmarks(M: dict, *, half_spread_bps: float, min_price: float, min_adv_m: float, min_bars: int, costs_enabled: bool) -> dict:
-    # Independent benchmark calc using reference weighted-book only.
+    # Independent reference benchmark: same point-in-time eligibility rules as
+    # v31_engine.pit_from_matrices / build_benchmarks, but computed via the
+    # reference weighted-book path (no production benchmark function call).
     cal = M['calendar']; syms = M['symbols']
     RP = M['Raw Close'].reindex(index=cal, columns=syms)
     ADV = M['adv20_rs_m'].reindex(index=cal, columns=syms)
     bars = M['bar_no'].reindex(index=cal, columns=syms)
     gap = M['Gap Sessions'].reindex(index=cal, columns=syms)
-    valid = RP.notna() & (RP >= float(min_price)) & (ADV >= float(min_adv_m)) & (bars >= float(min_bars)) & (gap.fillna(99) <= E.STALE_GAP)
+    eligible = M['eligible'].reindex(index=cal, columns=syms).fillna(False).astype(bool)
+    extreme = M['extreme_move'].reindex(index=cal, columns=syms).fillna(False).astype(bool)
+    volume = M['Volume'].reindex(index=cal, columns=syms).fillna(0.0) > 0.0
+    px_valid = np.isfinite(M['adj_close'].reindex(index=cal, columns=syms).to_numpy(float))
+    px_valid = pd.DataFrame(px_valid, index=cal, columns=syms)
+    valid = (RP.notna() & (RP >= float(min_price)) & (ADV >= float(min_adv_m)) &
+             (bars >= float(min_bars)) & (gap.fillna(99) <= E.STALE_GAP) &
+             eligible & ~extreme & volume & px_valid)
     valid = valid.fillna(False)
     ew = valid.astype(float)
     ew = ew.div(ew.sum(axis=1).replace(0, np.nan), axis=0).fillna(0.0)
-    adv = ADV.where(valid)
+    # Production _normalised promotes to float64 before dividing; match that
+    # explicitly so float32 panel inputs do not create tolerance-breaking drift.
+    adv = ADV.where(valid).astype(float)
     advw = adv.div(adv.sum(axis=1).replace(0, np.nan), axis=0).fillna(0.0)
     out = {}
     for name, W in [('ew', ew), ('advw', advw)]:

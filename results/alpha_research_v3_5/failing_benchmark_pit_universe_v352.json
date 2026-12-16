@@ -1,0 +1,20 @@
+{
+  "case": "real_data_benchmark_pit_universe_mismatch_before_fix",
+  "date_observed": "2026-12-16",
+  "commit_before_fix": "3049d44a6ee4823e28d64225ee7dc84152192a68",
+  "panel_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "command_template": "python -m results.alpha_research_v3_5.run_historical_reconciliation --panel <local_private_v31_research_rebuilt.parquet> --candidates results/alpha_research_v3/configs/frozen_candidates.json --out <local_private_out_dir> --start-index 250",
+  "exit_code": 4,
+  "status": "MISMATCH",
+  "first_mismatch": {
+    "table": "benchmark.ew",
+    "date": "2022-11-11 00:00:00",
+    "field": "cost",
+    "prod": 0.00044103970316110346,
+    "ref": 0.00043001371058207623,
+    "abs_diff": 1.1025992579027227e-05
+  },
+  "root_cause": "Reference benchmark universe omitted production PIT constraints (eligible, extreme_move==False, Volume>0, finite adj_close) and used float32 ADVW normalization, diverging from v31_engine.pit_from_matrices/_normalised.",
+  "fix": "Apply same PIT constraints and float64 ADVW normalization in reference benchmark builder; keep reference path independent (reference weighted-book only).",
+  "regression_test": "tests/test_v35_runner.py::test_reference_benchmarks_match_production_pit_universe"
+}
