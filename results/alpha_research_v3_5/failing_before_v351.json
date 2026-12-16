@@ -1,0 +1,16 @@
+{
+  "case": "review_confirmed_false_pass",
+  "description": "Prod trade symbol A, ref trade symbol B (same shape); ref missing one position row. Old compare() returned first_mismatch=None.",
+  "old_behavior": {
+    "sessions_compared": 2,
+    "first_mismatch": null,
+    "trades_count_prod": 1,
+    "trades_count_ref": 1,
+    "rejected_count_prod": 0,
+    "rejected_count_ref": 0,
+    "positions_rows_prod": 2,
+    "positions_rows_ref": 1,
+    "pass": "implicitly true/missing"
+  },
+  "new_behavior_expected": "first_mismatch reported (trade identity mismatch or missing position record) and pass=false"
+}

@@ -283,16 +283,42 @@ def _freq(s):
     return {"daily": 1, "weekly": 5, "biweekly": 10, "monthly": 21}.get(str(s).lower(), 5)
 
 
-def run_reference_strategy(M, cfg):
+def run_reference_strategy(M, cfg, *, start_ts=None, full_calendar=None):
     """Independent share+cash reference for Backtester.run().
 
     Supports fixed and continuous modes used by frozen V3/V4 candidates.
-    `cfg` is a plain dict of exogenous configuration values. The reference
+    cfg is a plain dict of exogenous configuration values. The reference
     derives eligibility, ranking, orders, fills, costs, CGT and daily MTM with
     explicit loops; it does not import or call any production function.
+
+    start_ts selects the evaluation window (same as Backtester.start). Matrices
+    are reindexed to the local calendar so signal timing uses the same local
+    indices/delay boundary as production.
     """
     mode = str(cfg.get("mode", "continuous")).lower()
-    cal, syms = M["calendar"], M["symbols"]
+    full_cal = pd.DatetimeIndex(M["calendar"])
+    cal = full_cal
+    if start_ts is not None:
+        start_ts = pd.Timestamp(start_ts)
+        cal = full_cal[full_cal >= start_ts]
+    Mlocal = {"calendar": cal, "symbols": M["symbols"]}
+    for k, v in M.items():
+        if k in ("calendar", "symbols"):
+            continue
+        if isinstance(v, pd.DataFrame):
+            try:
+                Mlocal[k] = v.reindex(index=cal)
+            except Exception:
+                Mlocal[k] = v
+        elif isinstance(v, pd.Series):
+            try:
+                Mlocal[k] = v.reindex(cal)
+            except Exception:
+                Mlocal[k] = v
+        else:
+            Mlocal[k] = v
+    M = Mlocal
+    syms = M["symbols"]
     nT, nS = len(cal), len(syms)
     delay = max(1, int(cfg.get("execution_delay", 1)))
     entry_n = int(cfg["entry_n"])
