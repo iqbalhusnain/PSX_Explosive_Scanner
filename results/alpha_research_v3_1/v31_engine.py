@@ -865,7 +865,24 @@ class PortfolioConfig:
 
 
 def _freq(rebalance: str) -> int:
-    return {"daily": 1, "weekly": 5, "biweekly": 10, "monthly": 21}[rebalance]
+    return {"daily": 1, "weekly": 5, "biweekly": 10, "monthly": 21, "calendar_month": 0}[rebalance]
+
+
+def _cal_month_review(cal: pd.DIndex, i: int, last_rebal_ix: int | None = None, freq: int | None = None) -> bool:
+    """Determine whether a review should occur at calendar index i.
+
+    Modes:
+    - freq > 0 (continuous/weekly/biweekly/monthly): use bar-period modulo
+    - freq == 0 (calendar_month): use calendar month boundary detection
+    """
+    if freq is None or freq > 0:
+        return (i % freq == 0) if freq else False
+    # calendar_month mode
+    if last_rebal_ix is None:
+        return True
+    cur_month = cal[i].year * 12 + cal[i].month
+    last_month = cal[last_rebal_ix].year * 12 + cal[last_rebal_ix].month
+    return cur_month != last_month
 
 
 class Backtester:
@@ -875,6 +892,13 @@ class Backtester:
                  start: str | None = None, end: str | None = None):
         self.cfg = cfg
         self.full_cal = prep["calendar"]
+        cal = self.full_cal
+        if start:
+            cal = cal[cal >= pd.Timestamp(start)]
+        if end:
+            cal = cal[cal <= pd.Timestamp(end)]
+        self.cal = cal
+        self.last_rebal_ix = 0  # index within self.cal of last rebalancing
         cal = self.full_cal
         if start:
             cal = cal[cal >= pd.Timestamp(start)]
@@ -999,7 +1023,11 @@ class Backtester:
             # ---- intended entries -----------------------------------------
             intended_entry = []
             rollover_mode = str(getattr(cfg, "rollover_mode", "replacement")).lower()
-            review = (i % freq == 0) if cfg.mode == "continuous" else (i % cfg.holding_period == 0)
+            # calendar_month mode: rebalance at first liquid session of each calendar month
+            if cfg.mode == "calendar_month":
+                review = _cal_month_review(cal, i, last_rebal_ix, freq=freq)
+            else:
+                review = (i % freq == 0) if cfg.mode == "continuous" else (i % cfg.holding_period == 0)
             if review:
                 if cfg.mode == "fixed" and rollover_mode in ("replacement", "netted"):
                     exit_set = {j for j, _ in intended_exit}

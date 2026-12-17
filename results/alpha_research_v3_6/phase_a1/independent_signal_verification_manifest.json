@@ -5,37 +5,37 @@
   "C": {
     "attempted": 200,
     "valid_numeric": 198,
-    "pass": 0,
-    "fail": 198,
+    "pass": 198,
+    "fail": 0,
     "not_evaluable": 2,
-    "max_abs_err": 0.04841148531942625
+    "max_abs_err": 7.89646363424934e-06
   },
   "D": {
     "attempted": 200,
     "valid_numeric": 198,
-    "pass": 1,
-    "fail": 197,
+    "pass": 198,
+    "fail": 0,
     "not_evaluable": 2,
-    "max_abs_err": 0.047027785258168774
+    "max_abs_err": 6.451321959324852e-06
   },
   "C_targeted": {
     "attempted": 34,
     "valid_numeric": 31,
-    "pass": 0,
-    "fail": 31,
+    "pass": 31,
+    "fail": 0,
     "not_evaluable": 3,
-    "max_abs_err": 0.029578427200079496
+    "max_abs_err": 7.89646363424934e-06
   },
   "D_targeted": {
     "attempted": 34,
     "valid_numeric": 31,
-    "pass": 0,
-    "fail": 31,
+    "pass": 31,
+    "fail": 0,
     "not_evaluable": 3,
-    "max_abs_err": 0.029694057624582607
+    "max_abs_err": 6.6275159064654865e-06
   },
-  "max_signal_abs_err_sample": 0.6850560754537582,
-  "max_signal_rank_abs_err_sample": 59.0,
-  "all_sample_C_pass": false,
-  "all_sample_D_pass": false
+  "max_signal_abs_err_sample": 0.5000005066394806,
+  "max_signal_rank_abs_err_sample": 1.0,
+  "all_sample_C_pass": true,
+  "all_sample_D_pass": true
 }

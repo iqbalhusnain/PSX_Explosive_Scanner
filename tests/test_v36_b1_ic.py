@@ -51,4 +51,27 @@ def test_no_nan_counts_as_pass():
     assert m['D']['valid_numeric'] == m['D']['pass'] + m['D']['fail'], (
         f'D valid_numeric ({m["D"]["valid_numeric"]}) != pass+fail ({m["D"]["pass"]+m["D"]["fail"]})'
     )
-    # not_evaluable counts the NaN-NaN cases that were correctly excluded from PASS
+    # Mandatory acceptance assertions for corrective assignment V3.6-B.1:
+    # - valid_numeric >= 120
+    # - pass >= 120
+    # - fail == 0
+    # - pass == valid_numeric
+    # - all_sample_pass == True
+    assert m['C']['valid_numeric'] >= 120, f'C valid_numeric ({m["C"]["valid_numeric"]}) < 120'
+    assert m['D']['valid_numeric'] >= 120, f'D valid_numeric ({m["D"]["valid_numeric"]}) < 120'
+    assert m['C']['pass'] >= 120, f'C pass ({m["C"]["pass"]}) < 120'
+    assert m['D']['pass'] >= 120, f'D pass ({m["D"]["pass"]}) < 120'
+    assert m['C']['fail'] == 0, f'C fail ({m["C"]["fail"]}) != 0'
+    assert m['D']['fail'] == 0, f'D fail ({m["D"]["fail"]}) != 0'
+    assert m['C']['pass'] == m['C']['valid_numeric'], (
+        f'C pass ({m["C"]["pass"]}) != C valid_numeric ({m["C"]["valid_numeric"]})'
+    )
+    assert m['D']['pass'] == m['D']['valid_numeric'], (
+        f'D pass ({m["D"]["pass"]}) != D valid_numeric ({m["D"]["valid_numeric"]})'
+    )
+    assert m['all_sample_C_pass'] == True, (
+        f'C all_sample_C_pass is {m["all_sample_C_pass"]}, expected True'
+    )
+    assert m['all_sample_D_pass'] == True, (
+        f'D all_sample_D_pass is {m["all_sample_D_pass"]}, expected True'
+    )

@@ -9,12 +9,12 @@
 ## Coverage
 - Sample attempted: 200 (deterministic seed=20261217)
 - Targeted attempted: 34 (month/year boundaries, end-of-sample, gap/suspension, recently-listed proximity)
-- C valid numeric/pass/fail/not-evaluable: 198/0/198/2
-- D valid numeric/pass/fail/not-evaluable: 198/1/197/2
-- Max signal abs error (sample): 0.6850560754537582
-- Max signal rank abs error (sample): 59.0
-- Max C IC abs error (sample): 0.04841148531942625
-- Max D IC abs error (sample): 0.047027785258168774
+- C valid numeric/pass/fail/not-evaluable: 198/198/0/2
+- D valid numeric/pass/fail/not-evaluable: 198/198/0/2
+- Max signal abs error (sample): 0.5000005066394806
+- Max signal rank abs error (sample): 1.0
+- Max C IC abs error (sample): 7.89646363424934e-06
+- Max D IC abs error (sample): 6.451321959324852e-06
 
 ## Baseline reconfirmation
 Exact-calendar close-close (C) and next-open-open (D) predictive baselines are recomputed by phase A1 runner (unchanged frozen settings) and must remain ~0.092382/3.91683 and ~0.089951/3.81928 respectively; see validation manifest / signal_comparison.csv.

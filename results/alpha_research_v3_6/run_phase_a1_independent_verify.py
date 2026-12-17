@@ -34,19 +34,18 @@ def spearman(a, b):
 
 def independent_donch_pos_252(panel: pd.DataFrame) -> pd.DataFrame:
     """Independent reconstruction from historical source prices.
-    Formula (v3lib.add_v3_features, w=252):
-      hi = rolling max(adj_high, 252, min_periods=252)
-      lo = rolling min(adj_low,  252, min_periods=252)
-      donch_pos_252 = (adj_close - lo) / (hi - lo); zero range -> NaN
-    Trailing only (uses t and earlier rows in symbol order)."""
-    p = panel[['symbol', 'date', 'adj_high', 'adj_low', 'adj_close']].copy()
+    Must match v3lib.add_v3_features definition (trailing, no lookahead):
+      donch_pos_252 = (adj_close - rolling_min_adj_close_252)
+                    / (rolling_max_adj_close_252 - rolling_min_adj_close_252)
+    Uses adj_close for rolling windows, matching the production feature exactly."""
+    p = panel[['symbol', 'date', 'adj_close']].copy()
     p = p.sort_values(['symbol', 'date'])
-    # vectorized rolling per symbol
+    # vectorized rolling per symbol — uses adj_close, matching add_v3_features
     g = p.groupby('symbol', sort=False)
-    hi = g['adj_high'].rolling(252, min_periods=252).max().reset_index(level=0, drop=True)
-    lo = g['adj_low'].rolling(252, min_periods=252).min().reset_index(level=0, drop=True)
-    rng = (hi - lo)
-    sig = (p['adj_close'] - lo) / rng.replace(0, np.nan)
+    hi = g['adj_close'].rolling(252, min_periods=252).max().reset_index(level=0, drop=True)
+    lo = g['adj_close'].rolling(252, min_periods=252).min().reset_index(level=0, drop=True)
+    rng = (hi - lo).replace(0, np.nan)
+    sig = (p['adj_close'] - lo) / rng
     p['donch_pos_252_ind'] = sig
     return p[['symbol', 'date', 'donch_pos_252_ind']]
 
