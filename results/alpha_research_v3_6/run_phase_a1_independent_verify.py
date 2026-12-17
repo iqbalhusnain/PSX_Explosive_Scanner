@@ -383,7 +383,7 @@ def main(argv=None):
     ]
     (out / "INDEPENDENT_SIGNAL_REVIEW.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps(manifest, indent=2))
-    if args.strict and not overall_pass:
+    if not overall_pass:
         raise SystemExit(2)
     return manifest
 
