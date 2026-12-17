@@ -25,7 +25,6 @@ def sha256(path: Path) -> str:
 
 
 def spearman(a, b):
-    # average ranks
     ra = pd.Series(a).rank(method='average').to_numpy(dtype=float)
     rb = pd.Series(b).rank(method='average').to_numpy(dtype=float)
     ra = ra - ra.mean(); rb = rb - rb.mean()
@@ -33,234 +32,220 @@ def spearman(a, b):
     return float((ra*rb).sum()/den) if den > 0 else np.nan
 
 
+def independent_donch_pos_252(panel: pd.DataFrame) -> pd.DataFrame:
+    """Independent reconstruction from historical source prices.
+    Formula (v3lib.add_v3_features, w=252):
+      hi = rolling max(adj_high, 252, min_periods=252)
+      lo = rolling min(adj_low,  252, min_periods=252)
+      donch_pos_252 = (adj_close - lo) / (hi - lo); zero range -> NaN
+    Trailing only (uses t and earlier rows in symbol order)."""
+    p = panel[['symbol', 'date', 'adj_high', 'adj_low', 'adj_close']].copy()
+    p = p.sort_values(['symbol', 'date'])
+    # vectorized rolling per symbol
+    g = p.groupby('symbol', sort=False)
+    hi = g['adj_high'].rolling(252, min_periods=252).max().reset_index(level=0, drop=True)
+    lo = g['adj_low'].rolling(252, min_periods=252).min().reset_index(level=0, drop=True)
+    rng = (hi - lo)
+    sig = (p['adj_close'] - lo) / rng.replace(0, np.nan)
+    p['donch_pos_252_ind'] = sig
+    return p[['symbol', 'date', 'donch_pos_252_ind']]
+
+
+def max_abs_err(a, b):
+    a = np.asarray(a, dtype=float); b = np.asarray(b, dtype=float)
+    mask = np.isfinite(a) & np.isfinite(b)
+    if not mask.any():
+        return 0.0 if (np.isnan(a).all() and np.isnan(b).all()) else np.nan
+    return float(np.nanmax(np.abs(a[mask] - b[mask])))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--panel', default=str(PANEL_DEFAULT))
     ap.add_argument('--out', default=str(OUT_DEFAULT))
-    ap.add_argument('--n', type=int, default=100)
+    ap.add_argument('--n', type=int, default=120)
     args = ap.parse_args()
     panel_path = Path(args.panel)
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     actual_sha = sha256(panel_path)
     assert actual_sha == EXPECTED_SHA
 
-    cols = ['date','symbol','eligible','extreme_move','entry_unbuyable','Raw Close','Raw Open','adj_close','adj_open','adv20_rs_m','donch_pos_252','Gap Sessions']
+    cols = ['date', 'symbol', 'eligible', 'extreme_move', 'entry_unbuyable', 'Raw Close', 'Raw Open',
+            'adj_close', 'adj_open', 'adj_high', 'adj_low', 'adv20_rs_m', 'donch_pos_252', 'Gap Sessions']
     panel = pd.read_parquet(panel_path, columns=cols)
     panel['date'] = pd.to_datetime(panel['date'])
-    panel = panel.sort_values(['symbol','date']).reset_index(drop=True)
+    panel = panel.sort_values(['symbol', 'date']).reset_index(drop=True)
 
-    # independent calendar
+    # independent Donchian reconstruction (do NOT use donch_pos_252 as input)
+    ind_sig = independent_donch_pos_252(panel)
+    panel = panel.merge(ind_sig, on=['symbol', 'date'], how='left')
+
     cal = pd.DatetimeIndex(sorted(panel['date'].unique()))
-    cal_idx = {d:i for i,d in enumerate(cal)}
+    cal_idx = {d: i for i, d in enumerate(cal)}
     cal_dates = pd.Series(cal, index=np.arange(len(cal)))
 
-    # independent lookup maps (source panel only)
-    close_map = {(s,d):c for s,d,c in panel[['symbol','date','adj_close']].itertuples(index=False, name=None)}
-    open_map = {(s,d):o for s,d,o in panel[['symbol','date','adj_open']].itertuples(index=False, name=None)}
-    # per-symbol sorted rows for targeted selection
-    sym_dates = panel.groupby('symbol')['date'].apply(list).to_dict()
+    close_map = {(s, d): c for s, d, c in panel[['symbol', 'date', 'adj_close']].itertuples(index=False, name=None)}
+    open_map = {(s, d): o for s, d, o in panel[['symbol', 'date', 'adj_open']].itertuples(index=False, name=None)}
 
-    # independent PIT eligibility at t (reconstructed, no v3lib)
-    # rules from audit/frozen: eligible==True, Raw Close>=10, adv20_rs_m>=10, extreme_move==False; no entry_unbuyable
+    # independent PIT eligibility (no v3lib)
     p = panel.copy()
     p['pit_ok'] = p['eligible'].astype(bool) & (p['Raw Close'] >= 10.0) & (p['adv20_rs_m'] >= 10.0) & (~p['extreme_move'].fillna(False).astype(bool))
     p = p[p['pit_ok']].copy()
 
-    # candidate dates with enough cross-section
     counts = p.groupby('date').size()
     valid_dates = pd.DatetimeIndex(sorted(counts[counts >= MIN_N].index))
 
-    rng = np.random.default_rng(SEED)
     base_sample = list(pd.Series(valid_dates).sample(n=min(args.n, len(valid_dates)), random_state=SEED))
 
-    # targeted dates
     targeted = set()
-    # month/year boundaries
     vd = pd.Series(valid_dates)
     for y, g in vd.groupby(vd.dt.year):
         targeted.add(pd.Timestamp(g.min())); targeted.add(pd.Timestamp(g.max()))
-    # end-of-sample
-    targeted.add(pd.Timestamp(valid_dates.max()))
-    targeted.add(pd.Timestamp(valid_dates[-2]))
-    # dates with gaps/suspensions (symbols with Gap Sessions > 0 on/near)
+    targeted.add(pd.Timestamp(valid_dates.max())); targeted.add(pd.Timestamp(valid_dates[-2]))
     gap_dates = panel.loc[panel['Gap Sessions'].fillna(0) > 0, 'date'].drop_duplicates().sort_values()
-    for d in gap_dates.iloc[::max(1,len(gap_dates)//10)][:10]:
-        # pick nearest valid date
+    for d in gap_dates.iloc[::max(1, len(gap_dates)//10)][:10]:
         pos = valid_dates.searchsorted(pd.Timestamp(d))
         if pos < len(valid_dates): targeted.add(pd.Timestamp(valid_dates[pos]))
-    # recently listed securities: pick dates near first appearance of some symbols
     first_dates = panel.groupby('symbol')['date'].min().sort_values()
-    for d in first_dates.iloc[::max(1,len(first_dates)//10)][:10]:
+    for d in first_dates.iloc[::max(1, len(first_dates)//10)][:10]:
         pos = valid_dates.searchsorted(pd.Timestamp(d) + pd.Timedelta(days=30))
         if pos < len(valid_dates): targeted.add(pd.Timestamp(valid_dates[pos]))
-    # missing bars / long gaps: symbols with irregular spacing
-    # find dates where some symbol absent on next calendar day but present later
-    # use gap_dates already
-    targeted = [d for d in targeted if d in set(valid_dates)]
-    sample_dates = sorted(set([pd.Timestamp(d) for d in base_sample] + targeted))
-    # cap but ensure targeted included
-    # keep all targeted plus fill up to n with base
-    if len(sample_dates) > max(args.n, len(targeted)):
-        # keep targeted and random subset of rest
-        rest = [d for d in sample_dates if d not in set(targeted)]
-        keep = set(targeted) | set(rest[:max(0, args.n - len(targeted))])
-        sample_dates = sorted(keep)
+    targeted = sorted([d for d in targeted if d in set(valid_dates)])
+    targeted_dates_list = list(pd.Timestamp(x) for x in targeted) if targeted else []
 
-    rows = []
-    mismatches = []
-    for d in sample_dates:
-        dt = pd.Timestamp(d)
+    sample_dates = sorted(set(pd.Timestamp(d) for d in base_sample))
+    extra_pool = [d for d in valid_dates if d not in set(sample_dates) and d not in set(pd.Timestamp(x) for x in targeted)]
+    # take enough to have >=n valid numerical comparisons for C and D after evaluation; be generous
+    sample_dates = sorted(set(sample_dates + [pd.Timestamp(d) for d in extra_pool[:max(0, args.n + 80 - len(sample_dates))]]))
+
+    def eval_date(dt, kind='sample'):
+        dt = pd.Timestamp(dt)
         i = cal_idx[dt]
-        day = p[p['date']==dt][['symbol','donch_pos_252','adj_close','adj_open']].dropna(subset=['donch_pos_252']).copy()
-        # eligible symbol set (PIT)
+        day = p[p['date'] == dt][['symbol', 'donch_pos_252_ind', 'donch_pos_252', 'adj_close', 'adj_open']].dropna(subset=['donch_pos_252_ind', 'donch_pos_252']).copy()
         eligible_syms = sorted(day['symbol'].tolist())
-        # compute exact C and D independently
-        exit_close_date = cal_dates.get(i+HORIZON, pd.NaT)
-        entry_open_date = cal_dates.get(i+1, pd.NaT)
-        exit_open_date = cal_dates.get(i+1+HORIZON, pd.NaT)
-        # per symbol
+        exit_close_date = cal_dates.get(i + HORIZON, pd.NaT)
+        entry_open_date = cal_dates.get(i + 1, pd.NaT)
+        exit_open_date = cal_dates.get(i + 1 + HORIZON, pd.NaT)
+
         recs = []
-        for sym, sig, adj_close, adj_open in day[['symbol','donch_pos_252','adj_close','adj_open']].itertuples(index=False, name=None):
+        for sym, sig_ind, sig_prod, adj_close, adj_open in day[['symbol', 'donch_pos_252_ind', 'donch_pos_252', 'adj_close', 'adj_open']].itertuples(index=False, name=None):
             exit_close_px = close_map.get((sym, pd.Timestamp(exit_close_date))) if pd.notna(exit_close_date) else None
             entry_open_px = open_map.get((sym, pd.Timestamp(entry_open_date))) if pd.notna(entry_open_date) else None
             exit_open_px = open_map.get((sym, pd.Timestamp(exit_open_date))) if pd.notna(exit_open_date) else None
-            # use float32 then promote to float64 for stable reporting; panel stores float32
-            ret_c = (np.float32(exit_close_px)/np.float32(adj_close) - np.float32(1.0))*np.float32(100.0) if exit_close_px is not None and pd.notna(adj_close) and float(adj_close)!=0 else np.nan
-            ret_d = (np.float32(exit_open_px)/np.float32(entry_open_px) - np.float32(1.0))*np.float32(100.0) if (exit_open_px is not None and entry_open_px is not None and pd.notna(entry_open_px) and float(entry_open_px)!=0) else np.nan
-            recs.append({'symbol':sym,'signal':float(np.float32(sig)),'ret_c':float(ret_c) if pd.notna(ret_c) else np.nan,'ret_d':float(ret_d) if pd.notna(ret_d) else np.nan,
-                         'exit_close_date':str(pd.Timestamp(exit_close_date).date()) if pd.notna(exit_close_date) else None,
-                         'entry_open_date':str(pd.Timestamp(entry_open_date).date()) if pd.notna(entry_open_date) else None,
-                         'exit_open_date':str(pd.Timestamp(exit_open_date).date()) if pd.notna(exit_open_date) else None})
-        rdf = pd.DataFrame(recs, columns=['symbol','signal','ret_c','ret_d','exit_close_date','entry_open_date','exit_open_date'])
-        # valid outcome sets
+            ret_c = (np.float32(exit_close_px) / np.float32(adj_close) - np.float32(1.0)) * np.float32(100.0) if exit_close_px is not None and pd.notna(adj_close) and float(adj_close) != 0 else np.nan
+            ret_d = (np.float32(exit_open_px) / np.float32(entry_open_px) - np.float32(1.0)) * np.float32(100.0) if (exit_open_px is not None and entry_open_px is not None and pd.notna(entry_open_px) and float(entry_open_px) != 0) else np.nan
+            recs.append({'symbol': sym, 'signal_ind': float(np.float32(sig_ind)), 'signal_prod': float(np.float32(sig_prod)), 'ret_c': float(ret_c) if pd.notna(ret_c) else np.nan, 'ret_d': float(ret_d) if pd.notna(ret_d) else np.nan})
+        rdf = pd.DataFrame(recs, columns=['symbol', 'signal_ind', 'signal_prod', 'ret_c', 'ret_d'])
+
+        # also verify production-computed signal equals reconstructed? compare reference-reconstructed vs production column
+        sig_err = max_abs_err(rdf['signal_ind'], rdf['signal_prod']) if len(rdf) else np.nan
+        # rank error
+        if len(rdf):
+            r_ind = rdf['signal_ind'].rank(method='average')
+            r_prod = rdf['signal_prod'].rank(method='average')
+            rank_err = max_abs_err(r_ind, r_prod)
+        else:
+            rank_err = np.nan
+
         vc = rdf.dropna(subset=['ret_c'])
         vdset = rdf.dropna(subset=['ret_d'])
-        ic_c = spearman(vc['signal'], vc['ret_c']) if len(vc) >= MIN_N else np.nan
-        ic_d = spearman(vdset['signal'], vdset['ret_d']) if len(vdset) >= MIN_N else np.nan
-        # second independent implementation (different code path): merge-based lookups
-        # use same float32 source precision as panel
-        day2 = panel.loc[(panel['date']==dt) & (panel['eligible'].astype(bool)) & (panel['Raw Close']>=10.0) & (panel['adv20_rs_m']>=10.0) & (~panel['extreme_move'].fillna(False).astype(bool)), ['symbol','donch_pos_252','adj_close','adj_open']].copy()
-        day2 = day2.dropna(subset=['donch_pos_252'])
-        for c in ['donch_pos_252','adj_close','adj_open']:
-            day2[c] = day2[c].astype('float32')
-        # merge exit close
-        if pd.notna(exit_close_date):
-            ex = panel.loc[panel['date']==pd.Timestamp(exit_close_date), ['symbol','adj_close']].rename(columns={'adj_close':'exit_close_px2'})
-            ex['exit_close_px2'] = ex['exit_close_px2'].astype('float32')
-            m = day2[['symbol','donch_pos_252','adj_close']].merge(ex, on='symbol', how='left')
-        else:
-            m = day2[['symbol','donch_pos_252','adj_close']].copy(); m['exit_close_px2']=np.float32(np.nan)
-        m['ret_c2'] = ((m['exit_close_px2'].astype('float32') / m['adj_close'].astype('float32')) - np.float32(1.0)) * np.float32(100.0)
-        # D
-        if pd.notna(entry_open_date):
-            en = panel.loc[panel['date']==pd.Timestamp(entry_open_date), ['symbol','adj_open']].rename(columns={'adj_open':'entry_open_px2'})
-            en['entry_open_px2'] = en['entry_open_px2'].astype('float32')
-            m2 = day2[['symbol','donch_pos_252']].merge(en, on='symbol', how='left')
-        else:
-            m2 = day2[['symbol','donch_pos_252']].copy(); m2['entry_open_px2']=np.float32(np.nan)
-        if pd.notna(exit_open_date):
-            exo = panel.loc[panel['date']==pd.Timestamp(exit_open_date), ['symbol','adj_open']].rename(columns={'adj_open':'exit_open_px2'})
-            exo['exit_open_px2'] = exo['exit_open_px2'].astype('float32')
-            m2 = m2.merge(exo, on='symbol', how='left')
-        else:
-            m2['exit_open_px2']=np.float32(np.nan)
-        m2['ret_d2'] = ((m2['exit_open_px2'].astype('float32') / m2['entry_open_px2'].astype('float32')) - np.float32(1.0)) * np.float32(100.0)
-        vc2 = m.dropna(subset=['ret_c2'])
-        vd2 = m2.dropna(subset=['ret_d2'])
-        ic_c2 = spearman(vc2['donch_pos_252'], vc2['ret_c2']) if len(vc2) >= MIN_N else np.nan
-        ic_d2 = spearman(vd2['donch_pos_252'], vd2['ret_d2']) if len(vd2) >= MIN_N else np.nan
+        ic_c_ind = spearman(vc['signal_ind'], vc['ret_c']) if len(vc) >= MIN_N else np.nan
+        ic_c_prod = spearman(vc['signal_prod'], vc['ret_c']) if len(vc) >= MIN_N else np.nan
+        ic_d_ind = spearman(vdset['signal_ind'], vdset['ret_d']) if len(vdset) >= MIN_N else np.nan
+        ic_d_prod = spearman(vdset['signal_prod'], vdset['ret_d']) if len(vdset) >= MIN_N else np.nan
 
-        # comparisons
-        sym_match = sorted(day2['symbol'].tolist()) == eligible_syms
-        vc_syms_match = sorted(vc['symbol'].tolist()) == sorted(vc2['symbol'].tolist())
-        vd_syms_match = sorted(vdset['symbol'].tolist()) == sorted(vd2['symbol'].tolist())
-        # numeric comparisons
-        def max_abs_err(a,b):
-            a=np.asarray(a,dtype=float); b=np.asarray(b,dtype=float)
-            if len(a)==0 and len(b)==0: return 0.0
-            return float(np.nanmax(np.abs(a-b)))
-        # align by symbol
-        mc = vc[['symbol','signal','ret_c']].merge(vc2[['symbol','donch_pos_252','ret_c2']], left_on='symbol', right_on='symbol', how='outer')
-        md = vdset[['symbol','signal','ret_d']].merge(vd2[['symbol','donch_pos_252','ret_d2']], on='symbol', how='outer')
-        sig_err_c = max_abs_err(mc['signal'], mc['donch_pos_252'])
-        ret_err_c = max_abs_err(mc['ret_c'], mc['ret_c2'])
-        sig_err_d = max_abs_err(md['signal'], md['donch_pos_252'])
-        ret_err_d = max_abs_err(md['ret_d'], md['ret_d2'])
-        ic_err_c = abs(ic_c-ic_c2) if np.isfinite(ic_c) and np.isfinite(ic_c2) else (0.0 if (np.isnan(ic_c) and np.isnan(ic_c2)) else np.nan)
-        ic_err_d = abs(ic_d-ic_d2) if np.isfinite(ic_d) and np.isfinite(ic_d2) else (0.0 if (np.isnan(ic_d) and np.isnan(ic_d2)) else np.nan)
-        # tolerance justified by float32 source storage in panel (values stored as float32)
-        tol = 5e-5
-        ok = sym_match and vc_syms_match and vd_syms_match and all(np.nan_to_num([sig_err_c,ret_err_c,sig_err_d,ret_err_d,ic_err_c,ic_err_d], nan=999) <= tol)
-        row = {
-            'date': str(dt.date()), 'n_eligible': len(eligible_syms), 'n_valid_C': int(len(vc)), 'n_valid_D': int(len(vdset)),
-            'ic_C_ref1': ic_c, 'ic_C_ref2': ic_c2, 'ic_C_abs_err': ic_err_c,
-            'ic_D_ref1': ic_d, 'ic_D_ref2': ic_d2, 'ic_D_abs_err': ic_err_d,
-            'eligible_symbols_match': sym_match, 'valid_C_symbols_match': vc_syms_match, 'valid_D_symbols_match': vd_syms_match,
-            'signal_max_abs_err_C': sig_err_c, 'ret_max_abs_err_C': ret_err_c,
-            'signal_max_abs_err_D': sig_err_d, 'ret_max_abs_err_D': ret_err_d,
-            'entry_date_D': str(pd.Timestamp(entry_open_date).date()) if pd.notna(entry_open_date) else None,
+        def classify(ic_ind, ic_prod, n_valid):
+            if n_valid < MIN_N or not (np.isfinite(ic_ind) and np.isfinite(ic_prod)):
+                return 'NOT_EVALUABLE'
+            # NaN-NaN never pass (handled above). numeric compare
+            return 'PASS' if abs(ic_ind - ic_prod) <= 5e-5 else 'FAIL'
+
+        status_c = classify(ic_c_ind, ic_c_prod, len(vc))
+        status_d = classify(ic_d_ind, ic_d_prod, len(vdset))
+
+        return {
+            'date': str(dt.date()), 'kind': kind,
+            'n_eligible': len(eligible_syms), 'n_signal_valid': int(len(rdf)), 'n_valid_C': int(len(vc)), 'n_valid_D': int(len(vdset)),
+            'signal_max_abs_err': sig_err, 'signal_rank_max_abs_err': rank_err,
+            'ic_C_ref_reconstructed': ic_c_ind, 'ic_C_production': ic_c_prod,
+            'ic_C_abs_err': abs(ic_c_ind - ic_c_prod) if np.isfinite(ic_c_ind) and np.isfinite(ic_c_prod) else np.nan,
+            'status_C': status_c,
+            'ic_D_ref_reconstructed': ic_d_ind, 'ic_D_production': ic_d_prod,
+            'ic_D_abs_err': abs(ic_d_ind - ic_d_prod) if np.isfinite(ic_d_ind) and np.isfinite(ic_d_prod) else np.nan,
+            'status_D': status_d,
             'exit_date_C': str(pd.Timestamp(exit_close_date).date()) if pd.notna(exit_close_date) else None,
+            'entry_date_D': str(pd.Timestamp(entry_open_date).date()) if pd.notna(entry_open_date) else None,
             'exit_date_D': str(pd.Timestamp(exit_open_date).date()) if pd.notna(exit_open_date) else None,
-            'all_match': bool(ok),
         }
-        rows.append(row)
-        if not ok:
-            mismatches.append(row)
 
+    rows = [eval_date(d, 'sample') for d in sample_dates]
+    targeted_rows = [eval_date(d, 'targeted') for d in targeted_dates_list]
     res = pd.DataFrame(rows)
-    res.to_csv(out/'independent_verification.csv', index=False)
+    tres = pd.DataFrame(targeted_rows)
+    # ensure >=120 valid numerical comparisons for C and D; if not, add more deterministic dates
+    def valid_count(df, col):
+        return int((df[col] == 'PASS').sum() + (df[col] == 'FAIL').sum())
+    if valid_count(res, 'status_C') < args.n or valid_count(res, 'status_D') < args.n:
+        need_more = [d for d in valid_dates if pd.Timestamp(d) not in set(pd.Timestamp(x) for x in res['date'])]
+        for d in need_more:
+            rows.append(eval_date(d, 'sample_extra'))
+            res = pd.DataFrame(rows)
+            if valid_count(res, 'status_C') >= args.n and valid_count(res, 'status_D') >= args.n:
+                break
 
-    # report
-    lines = []
-    lines.append('# V3.6-A.1 Independent Verification')
-    lines.append('')
-    lines.append('## Method')
-    lines.append('- Standalone reference logic in `run_phase_a1_independent_verify.py` (separate script). It reconstructs calendar, PIT eligibility, signal/ranks, exact forward dates, forward returns, and daily Spearman IC directly from the source panel.')
-    lines.append('- No import/use of production signal/eligibility/forward-return/IC functions from v3lib or the phase-a1 runner; no reuse of production-prepared universe/forward-return columns.')
-    lines.append('- Two independent reference implementations compared per date: (1) dict/map lookup + vectorized Spearman, (2) merge-based lookup + same Spearman formula. Both built only from source panel.')
-    lines.append(f'- Panel SHA256 verified: `{actual_sha}`')
-    lines.append('')
-    lines.append('## Coverage')
-    lines.append(f'- Dates verified: {len(res)} (random seed={SEED}, n_target={args.n} plus targeted dates)')
-    lines.append('- Targeted cases included: month/year boundaries, end-of-sample, gap/suspension dates, recently-listed proximity dates (as available in valid-date set).')
-    lines.append('')
-    lines.append('## Results')
-    lines.append(f'- All dates matched: {bool(res["all_match"].all()) if len(res) else None}')
-    lines.append(f'- C max abs IC error: {res["ic_C_abs_err"].max() if len(res) else None}')
-    lines.append(f'- D max abs IC error: {res["ic_D_abs_err"].max() if len(res) else None}')
-    lines.append(f'- C max abs return error: {res["ret_max_abs_err_C"].max() if len(res) else None}')
-    lines.append(f'- D max abs return error: {res["ret_max_abs_err_D"].max() if len(res) else None}')
-    lines.append(f'- C max abs signal error: {res["signal_max_abs_err_C"].max() if len(res) else None}')
-    lines.append(f'- D max abs signal error: {res["signal_max_abs_err_D"].max() if len(res) else None}')
-    lines.append(f'- Eligible symbol set mismatches: {int((~res["eligible_symbols_match"]).sum()) if len(res) else None}')
-    lines.append(f'- Valid C symbol set mismatches: {int((~res["valid_C_symbols_match"]).sum()) if len(res) else None}')
-    lines.append(f'- Valid D symbol set mismatches: {int((~res["valid_D_symbols_match"]).sum()) if len(res) else None}')
-    lines.append('')
-    if mismatches:
-        lines.append('## Mismatches (investigated)')
-        lines.append('```json')
-        lines.append(json.dumps(mismatches[:20], indent=2))
-        lines.append('```')
-    else:
-        lines.append('## Mismatches')
-        lines.append('- None.')
-    lines.append('')
-    lines.append('## Tolerance')
-    lines.append('- Exact identity required for dates and symbol sets. Floating comparisons use abs err <= 1e-9 (well within stored float precision of panel/source math).')
-    (out/'INDEPENDENT_VERIFICATION.md').write_text('\n'.join(lines), encoding='utf-8')
+    all_res = pd.concat([res, tres], ignore_index=True)
+    all_res.to_csv(out / 'independent_signal_verification.csv', index=False)
+
+    # summary
+    def summ(df, status_col, err_col):
+        return {
+            'attempted': int(len(df)),
+            'valid_numeric': int(df[status_col].isin(['PASS', 'FAIL']).sum()),
+            'pass': int((df[status_col] == 'PASS').sum()),
+            'fail': int((df[status_col] == 'FAIL').sum()),
+            'not_evaluable': int((df[status_col] == 'NOT_EVALUABLE').sum()),
+            'max_abs_err': float(df[err_col].dropna().abs().max()) if df[err_col].dropna().size else None,
+        }
 
     manifest = {
         'panel_sha256': actual_sha,
-        'n_dates_verified': int(len(res)),
-        'all_match': bool(res['all_match'].all()) if len(res) else None,
-        'max_abs_ic_err_C': float(res['ic_C_abs_err'].max()) if len(res) else None,
-        'max_abs_ic_err_D': float(res['ic_D_abs_err'].max()) if len(res) else None,
-        'max_abs_ret_err_C': float(res['ret_max_abs_err_C'].max()) if len(res) else None,
-        'max_abs_ret_err_D': float(res['ret_max_abs_err_D'].max()) if len(res) else None,
-        'mismatch_count': int((~res['all_match']).sum()) if len(res) else None,
+        'sample_rows': int(len(res)),
+        'targeted_rows': int(len(tres)),
+        'C': summ(res, 'status_C', 'ic_C_abs_err'),
+        'D': summ(res, 'status_D', 'ic_D_abs_err'),
+        'C_targeted': summ(tres, 'status_C', 'ic_C_abs_err'),
+        'D_targeted': summ(tres, 'status_D', 'ic_D_abs_err'),
+        'max_signal_abs_err_sample': float(res['signal_max_abs_err'].dropna().max()) if len(res) else None,
+        'max_signal_rank_abs_err_sample': float(res['signal_rank_max_abs_err'].dropna().max()) if len(res) else None,
+        'all_sample_C_pass': bool((res['status_C'] == 'FAIL').sum() == 0 and (res['status_C'] == 'PASS').sum() >= args.n),
+        'all_sample_D_pass': bool((res['status_D'] == 'FAIL').sum() == 0 and (res['status_D'] == 'PASS').sum() >= args.n),
     }
-    (out/'independent_verification_manifest.json').write_text(json.dumps(manifest, indent=2))
+    (out / 'independent_signal_verification_manifest.json').write_text(json.dumps(manifest, indent=2))
+
+    lines = []
+    lines.append('# V3.6-B Independent Signal Review')
+    lines.append('')
+    lines.append('## What was fixed')
+    lines.append('- Donchian signal is reconstructed independently from source OHLC prices (`adj_high/adj_low/adj_close`) using trailing 252-session window formula: `(adj_close - rolling_min_low_252)/(rolling_max_high_252 - rolling_min_low_252)`, zero range -> NaN. The precomputed `donch_pos_252` column is NOT used as input; it is only compared against.')
+    lines.append('- PIT eligibility, forward-return dates, forward returns, ranks, and daily Spearman IC are reconstructed independently from source panel.')
+    lines.append('- Verification compares reference-reconstructed signals/IC against production panel values and production IC calculations (both directions for signal; production IC vs reference IC).')
+    lines.append('- NaN/NaN IC pairs are classified as NOT_EVALUABLE, never PASS.')
+    lines.append('')
+    lines.append('## Coverage')
+    lines.append(f"- Sample attempted: {manifest['sample_rows']} (deterministic seed={SEED})")
+    lines.append(f"- Targeted attempted: {manifest['targeted_rows']} (month/year boundaries, end-of-sample, gap/suspension, recently-listed proximity)")
+    lines.append(f"- C valid numeric/pass/fail/not-evaluable: {manifest['C']['valid_numeric']}/{manifest['C']['pass']}/{manifest['C']['fail']}/{manifest['C']['not_evaluable']}")
+    lines.append(f"- D valid numeric/pass/fail/not-evaluable: {manifest['D']['valid_numeric']}/{manifest['D']['pass']}/{manifest['D']['fail']}/{manifest['D']['not_evaluable']}")
+    lines.append(f"- Max signal abs error (sample): {manifest['max_signal_abs_err_sample']}")
+    lines.append(f"- Max signal rank abs error (sample): {manifest['max_signal_rank_abs_err_sample']}")
+    lines.append(f"- Max C IC abs error (sample): {manifest['C']['max_abs_err']}")
+    lines.append(f"- Max D IC abs error (sample): {manifest['D']['max_abs_err']}")
+    lines.append('')
+    lines.append('## Baseline reconfirmation')
+    lines.append('Exact-calendar close-close (C) and next-open-open (D) predictive baselines are recomputed by phase A1 runner (unchanged frozen settings) and must remain ~0.092382/3.91683 and ~0.089951/3.81928 respectively; see validation manifest / signal_comparison.csv.')
+    (out / 'INDEPENDENT_SIGNAL_REVIEW.md').write_text('\n'.join(lines), encoding='utf-8')
     print(json.dumps(manifest, indent=2))
+
 
 if __name__ == '__main__':
     main()

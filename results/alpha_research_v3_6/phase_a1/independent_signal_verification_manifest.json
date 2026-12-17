@@ -1,0 +1,41 @@
+{
+  "panel_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "sample_rows": 200,
+  "targeted_rows": 34,
+  "C": {
+    "attempted": 200,
+    "valid_numeric": 198,
+    "pass": 0,
+    "fail": 198,
+    "not_evaluable": 2,
+    "max_abs_err": 0.04841148531942625
+  },
+  "D": {
+    "attempted": 200,
+    "valid_numeric": 198,
+    "pass": 1,
+    "fail": 197,
+    "not_evaluable": 2,
+    "max_abs_err": 0.047027785258168774
+  },
+  "C_targeted": {
+    "attempted": 34,
+    "valid_numeric": 31,
+    "pass": 0,
+    "fail": 31,
+    "not_evaluable": 3,
+    "max_abs_err": 0.029578427200079496
+  },
+  "D_targeted": {
+    "attempted": 34,
+    "valid_numeric": 31,
+    "pass": 0,
+    "fail": 31,
+    "not_evaluable": 3,
+    "max_abs_err": 0.029694057624582607
+  },
+  "max_signal_abs_err_sample": 0.6850560754537582,
+  "max_signal_rank_abs_err_sample": 59.0,
+  "all_sample_C_pass": false,
+  "all_sample_D_pass": false
+}
