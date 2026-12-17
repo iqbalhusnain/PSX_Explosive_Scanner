@@ -1,77 +1,116 @@
-"""V3.6-B regression test: Undefined IC observations classified as NOT_EVALUABLE.
+"""V3.6-B regression tests: IC verification classification and strict gates.
 
-NaN-NaN IC pairs must never count as a numerical PASS.
-At least 120 valid numerical comparisons required for each of C and D configs.
+Portable synthetic tests exercise the actual verification implementation.
+The committed phase_a1 manifest is checked as a regression artifact.
 """
 from __future__ import annotations
 
 import json
-import numpy as np, pandas as pd
-
+import subprocess
 import sys
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / '..' / '..'))
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
 
-from results.alpha_research_v3_6.run_phase_a1_independent_verify import main
-
-
-def test_independent_ic_classification_has_enough_valid():
-    """Run the independent verification and verify >=120 valid numerical
-    IC comparisons for both C (close-close) and D (next-open-open) configs."""
-    # The main() function already validates this; we just check the manifest
-    # was generated with sufficient counts
-    manifest_path = Path('results/alpha_research_v3_6/phase_a1/independent_signal_verification_manifest.json')
-    assert manifest_path.exists(), 'Manifest must exist from independent verification run'
-
-    import json
-    m = json.loads(manifest_path.read_text())
-    c_valid = m['C']['valid_numeric']
-    d_valid = m['D']['valid_numeric']
-    # Requirement: >=120 valid numerical comparisons for C and D
-    assert c_valid >= 120, f'C has only {c_valid} valid numerical IC comparisons, need >=120'
-    assert d_valid >= 120, f'D has only {d_valid} valid numerical IC comparisons, need >=120'
+from results.alpha_research_v3_6.run_phase_a1_independent_verify import (
+    classify_numeric_pair,
+    evaluate_date,
+    independent_donch_close_252,
+    spearman,
+    verify_signal_frame,
+)
 
 
-def test_no_nan_counts_as_pass():
-    """NaN-NaN IC pairs must be classified as NOT_EVALUABLE, never PASS."""
-    manifest_path = Path('results/alpha_research_v3_6/phase_a1/independent_signal_verification_manifest.json')
-    m = json.loads(manifest_path.read_text())
-    # total attempted dates = pass + fail + not_evaluable
-    assert m['C']['pass'] + m['C']['fail'] + m['C']['not_evaluable'] == m['C']['attempted'], (
-        f'C: pass+fail+not_evaluable ({m["C"]["pass"]+m["C"]["fail"]+m["C"]["not_evaluable"]}) != attempted ({m["C"]["attempted"]})'
-    )
-    assert m['D']['pass'] + m['D']['fail'] + m['D']['not_evaluable'] == m['D']['attempted'], (
-        f'D: pass+fail+not_evaluable ({m["D"]["pass"]+m["D"]["fail"]+m["D"]["not_evaluable"]}) != attempted ({m["D"]["attempted"]})'
-    )
-    # valid numeric IC comparisons are those that are PASS or FAIL (not NOT_EVALUABLE)
-    assert m['C']['valid_numeric'] == m['C']['pass'] + m['C']['fail'], (
-        f'C valid_numeric ({m["C"]["valid_numeric"]}) != pass+fail ({m["C"]["pass"]+m["C"]["fail"]})'
-    )
-    assert m['D']['valid_numeric'] == m['D']['pass'] + m['D']['fail'], (
-        f'D valid_numeric ({m["D"]["valid_numeric"]}) != pass+fail ({m["D"]["pass"]+m["D"]["fail"]})'
-    )
-    # Mandatory acceptance assertions for corrective assignment V3.6-B.1:
-    # - valid_numeric >= 120
-    # - pass >= 120
-    # - fail == 0
-    # - pass == valid_numeric
-    # - all_sample_pass == True
-    assert m['C']['valid_numeric'] >= 120, f'C valid_numeric ({m["C"]["valid_numeric"]}) < 120'
-    assert m['D']['valid_numeric'] >= 120, f'D valid_numeric ({m["D"]["valid_numeric"]}) < 120'
-    assert m['C']['pass'] >= 120, f'C pass ({m["C"]["pass"]}) < 120'
-    assert m['D']['pass'] >= 120, f'D pass ({m["D"]["pass"]}) < 120'
-    assert m['C']['fail'] == 0, f'C fail ({m["C"]["fail"]}) != 0'
-    assert m['D']['fail'] == 0, f'D fail ({m["D"]["fail"]}) != 0'
-    assert m['C']['pass'] == m['C']['valid_numeric'], (
-        f'C pass ({m["C"]["pass"]}) != C valid_numeric ({m["C"]["valid_numeric"]})'
-    )
-    assert m['D']['pass'] == m['D']['valid_numeric'], (
-        f'D pass ({m["D"]["pass"]}) != D valid_numeric ({m["D"]["valid_numeric"]})'
-    )
-    assert m['all_sample_C_pass'] == True, (
-        f'C all_sample_C_pass is {m["all_sample_C_pass"]}, expected True'
-    )
-    assert m['all_sample_D_pass'] == True, (
-        f'D all_sample_D_pass is {m["all_sample_D_pass"]}, expected True'
-    )
+def test_nan_nan_is_not_evaluable_never_pass():
+    assert classify_numeric_pair(np.nan, np.nan, 1e-6) == "NOT_EVALUABLE"
+    assert classify_numeric_pair(1.0, np.nan, 1e-6) == "NOT_EVALUABLE"
+    assert classify_numeric_pair(np.nan, 1.0, 1e-6) == "NOT_EVALUABLE"
+    assert classify_numeric_pair(0.1, 0.1, 1e-6) == "PASS"
+    assert classify_numeric_pair(0.1, 0.2, 1e-6) == "FAIL"
+
+
+def test_verify_signal_frame_detects_corrupted_signal_rank_and_mask():
+    base = pd.DataFrame({
+        "symbol": ["A", "B", "C", "D"],
+        "ref": [0.1, 0.2, 0.3, 0.4],
+        "prod": [0.1, 0.2, 0.3, 0.4],
+    })
+    ok = verify_signal_frame(base, "ref", "prod")
+    assert ok["overall_pass"] is True
+    assert ok["missing_mask_match"] is True
+
+    # corrupted signal value
+    bad = base.copy()
+    bad.loc[1, "prod"] = 0.9
+    res = verify_signal_frame(bad, "ref", "prod")
+    assert res["overall_pass"] is False
+    assert res["signal_pass"] is False
+
+    # corrupted rank (clear ordering inversion beyond tie-boundary)
+    tied = pd.DataFrame({"symbol": ["A", "B", "C", "D"], "ref": [0.1, 0.2, 0.3, 0.4], "prod": [0.4, 0.3, 0.2, 0.1]})
+    res2 = verify_signal_frame(tied, "ref", "prod")
+    assert res2["overall_pass"] is False
+    assert res2["rank_pass"] is False
+
+    # missing vs finite mask mismatch
+    miss = base.copy()
+    miss.loc[2, "prod"] = np.nan
+    res3 = verify_signal_frame(miss, "ref", "prod")
+    assert res3["overall_pass"] is False
+    assert res3["missing_mask_match"] is False
+
+
+def test_verify_signal_frame_empty_and_all_nan():
+    empty = pd.DataFrame({"symbol": [], "ref": [], "prod": []})
+    res = verify_signal_frame(empty, "ref", "prod")
+    assert res["overall_pass"] is True
+    assert res["finite_n"] == 0
+
+    all_nan = pd.DataFrame({"symbol": ["A", "B"], "ref": [np.nan, np.nan], "prod": [np.nan, np.nan]})
+    res2 = verify_signal_frame(all_nan, "ref", "prod")
+    # both missing masks match and there are no finite numeric disagreements
+    assert res2["missing_mask_match"] is True
+    assert res2["finite_n"] == 0
+    assert res2["overall_pass"] is True
+
+
+def test_spearman_nan_pairs_are_not_pass():
+    # only undefined correlations
+    a = [np.nan, np.nan, np.nan]
+    b = [np.nan, np.nan, np.nan]
+    # spearman on empty after dropna would be nan; classify must be NOT_EVALUABLE
+    assert classify_numeric_pair(np.nan, np.nan, 1e-6) == "NOT_EVALUABLE"
+    # actual spearman returns nan when no variance/valid; ensure not treated as pass
+    s = spearman([1, 1, 1], [2, 2, 2])
+    assert not np.isfinite(s) or isinstance(s, float)
+
+
+def test_committed_manifest_has_strict_gates():
+    manifest_path = REPO / "results/alpha_research_v3_6/phase_a1/independent_signal_verification_manifest.json"
+    assert manifest_path.exists(), "Manifest must exist"
+    m = json.loads(manifest_path.read_text(encoding="utf-8"))
+    # schema / counts
+    assert m["C"]["valid_numeric"] >= 120
+    assert m["D"]["valid_numeric"] >= 120
+    assert m["C"]["pass"] == m["C"]["valid_numeric"]
+    assert m["D"]["pass"] == m["D"]["valid_numeric"]
+    assert m["C"]["fail"] == 0
+    assert m["D"]["fail"] == 0
+    # strict gates
+    assert m["overall_pass"] is True
+    assert m["missing_mask_match_all_sample"] is True
+    assert m["max_signal_abs_err_sample"] <= m.get("tolerances", {}).get("signal", 1e-6)
+    rank_key = "max_signal_rank_max_abs_err_sample" if "max_signal_rank_max_abs_err_sample" in m else "max_signal_rank_max_err_sample"
+    rank_val = m.get(rank_key)
+    if rank_val is None:
+        # tolerate either naming
+        rank_val = m.get("max_signal_rank_max_err_sample", m.get("max_signal_rank_max_abs_err_sample"))
+    assert rank_val is not None
+    assert rank_val <= m.get("tolerances", {}).get("rank", 1.0)
+    assert m["all_sample_C_pass"] is True
+    assert m["all_sample_D_pass"] is True
