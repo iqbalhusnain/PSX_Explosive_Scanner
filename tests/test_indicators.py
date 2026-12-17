@@ -30,6 +30,20 @@ def test_atr_is_positive():
     assert atr.dropna().gt(0).all()
 
 
+def test_atr_ratio_uses_the_last_five_and_twenty_true_ranges():
+    df = _sample_df(40)
+    df["open"] = df["close"] = 100.0
+    df["high"], df["low"] = 101.0, 99.0
+    df.loc[35:, ["high", "low"]] = [104.0, 96.0]
+
+    out = compute_indicators(df)
+    # The last 20 ranges are fifteen 2s followed by five 8s.
+    assert out.iloc[-1]["atr_5"] == 8.0
+    assert out.iloc[-1]["atr_20"] == 3.5
+    assert np.isclose(out.iloc[-1]["atr_ratio_5_20"], 8.0 / 3.5)
+    assert out.iloc[19]["atr_ratio_5_20"] == 1.0
+
+
 def test_indicators_have_expected_columns():
     out = compute_indicators(_sample_df())
     assert out is not None
