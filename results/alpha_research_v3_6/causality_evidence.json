@@ -1,0 +1,35 @@
+{
+  "legacy_changed": true,
+  "corrected_changed": false,
+  "legacy_base_symbols": [
+    "BBB",
+    "CCC",
+    "DDD",
+    "EEE",
+    "FFF"
+  ],
+  "legacy_mut_symbols": [
+    "AAA",
+    "BBB",
+    "CCC",
+    "DDD",
+    "EEE",
+    "FFF"
+  ],
+  "corrected_base_symbols": [
+    "AAA",
+    "BBB",
+    "CCC",
+    "DDD",
+    "EEE",
+    "FFF"
+  ],
+  "corrected_mut_symbols": [
+    "AAA",
+    "BBB",
+    "CCC",
+    "DDD",
+    "EEE",
+    "FFF"
+  ]
+}

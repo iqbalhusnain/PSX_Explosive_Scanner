@@ -1,0 +1,49 @@
+{
+  "panel_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "panel_rows": 954566,
+  "symbols": 538,
+  "calendar_sessions": 2935,
+  "date_min": "2015-01-01",
+  "date_max": "2026-12-14",
+  "frozen_protocol_commit": "ee4978b51fd2b63e84176e0c9f334a7f05b4b6a4",
+  "bootstrap": {
+    "n": 5000,
+    "block": 60,
+    "seed": 20261217
+  },
+  "configs": [
+    {
+      "name": "A_legacy_next_open_exclusion",
+      "universe": "legacy",
+      "forward": "fwd_close_close_60_pct",
+      "description": "Legacy: L.eligible(drop_unbuyable=True) excludes next-open/gap-unbuyable; close-to-close 60-session forward return (pct)."
+    },
+    {
+      "name": "B_corrected_pit",
+      "universe": "corrected",
+      "forward": "fwd_close_close_60_pct",
+      "description": "Corrected: PIT eligibility only (no entry_unbuyable); close-to-close 60-session forward return (pct), no future execution conditioning."
+    },
+    {
+      "name": "C_corrected_exec_aligned_next_open",
+      "universe": "corrected",
+      "forward": "fwd_next_open_open_60_pct",
+      "description": "Corrected PIT signal; execution-aligned forward return = adj_open[t+61]/adj_open[t+1]-1 over 60 sessions (enter next open after signal, exit 60 sessions later at open)."
+    }
+  ],
+  "signal": "donch_pos_252",
+  "horizon_sessions": 60,
+  "min_n_per_date": 40,
+  "hac_lags": 60,
+  "independent_verification": {
+    "sampled_dates": 100,
+    "all_match": true,
+    "max_abs_diff": 0.0,
+    "mismatches": []
+  },
+  "legacy_reproduction_target": {
+    "mean_ic": 0.092053,
+    "hac_t": 3.8985,
+    "n_dates": 2619
+  }
+}
