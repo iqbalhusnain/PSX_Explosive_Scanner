@@ -1,0 +1,10 @@
+{
+  "panel_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "n_dates_verified": 120,
+  "all_match": true,
+  "max_abs_ic_err_C": 0.0,
+  "max_abs_ic_err_D": 0.0,
+  "max_abs_ret_err_C": 0.0,
+  "max_abs_ret_err_D": 0.0,
+  "mismatch_count": 0
+}

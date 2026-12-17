@@ -1,0 +1,4 @@
+comparison,n_total,n_date_differs,pct_date_differs,median_extension_calendar_days,max_extension_calendar_days,mean_extension_calendar_days
+B_row_vs_C_exact_close_exit,264988,38095,0.14376122692348334,2.0,686.0,4.815723848274052
+D_row_vs_exact_open_exit,264988,38602,0.1456745211103899,2.0,686.0,4.841795761877623
+D_row_vs_exact_open_entry,264988,1114,0.004203963953084668,,,

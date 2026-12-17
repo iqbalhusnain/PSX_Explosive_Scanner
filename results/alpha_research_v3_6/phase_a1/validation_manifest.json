@@ -1,0 +1,84 @@
+{
+  "panel": ".private_v351_tmp\\v31_research_rebuilt.parquet",
+  "panel_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "expected_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "rows": 954566,
+  "symbols": 538,
+  "calendar_sessions": 2935,
+  "date_min": "2015-01-01",
+  "date_max": "2026-12-14",
+  "canonical_calendar_source": "verified panel sorted unique trading dates (documented limitation: no external PSX calendar file in repo/panel inputs)",
+  "frozen_protocol_commit": "ee4978b51fd2b63e84176e0c9f334a7f05b4b6a4",
+  "baseline_commit": "7267564793a10dcb49dbc80c1a839d732025eaf3",
+  "settings": {
+    "signal": "donch_pos_252",
+    "horizon_sessions": 60,
+    "min_n_per_date": 40,
+    "hac_lags": 60,
+    "bootstrap": {
+      "n": 5000,
+      "block": 60,
+      "seed": 20261217
+    }
+  },
+  "configs": [
+    {
+      "name": "A_legacy_row_based",
+      "universe": "legacy",
+      "forward": "fwd_row_close_close_60_pct",
+      "missing_col": null,
+      "description": "Legacy signal (drop_unbuyable=True) with original row-based close-to-close 60-observation return."
+    },
+    {
+      "name": "B_corrected_pit_row_based",
+      "universe": "corrected",
+      "forward": "fwd_row_close_close_60_pct",
+      "missing_col": null,
+      "description": "Corrected PIT signal (no entry_unbuyable) with original row-based close-to-close 60-observation return."
+    },
+    {
+      "name": "C_corrected_pit_exact_calendar_close_close",
+      "universe": "corrected",
+      "forward": "fwd_exact_close_close_60_pct",
+      "missing_col": "missing_C",
+      "description": "Corrected PIT signal with exact exchange-calendar close-to-close return: adj_close[t+60cal]/adj_close[t]-1."
+    },
+    {
+      "name": "D_corrected_pit_exact_calendar_next_open_open",
+      "universe": "corrected",
+      "forward": "fwd_exact_next_open_open_60_pct",
+      "missing_col": "missing_D",
+      "description": "Corrected PIT signal with exact exchange-calendar execution-aligned return: adj_open[t+61cal]/adj_open[t+1cal]-1."
+    }
+  ],
+  "common_sample_n_stock_obs": 251292,
+  "horizon_extension_summary": [
+    {
+      "comparison": "B_row_vs_C_exact_close_exit",
+      "n_total": 264988,
+      "n_date_differs": 38095,
+      "pct_date_differs": 0.14376122692348334,
+      "median_extension_calendar_days": 2.0,
+      "max_extension_calendar_days": 686.0,
+      "mean_extension_calendar_days": 4.815723848274052
+    },
+    {
+      "comparison": "D_row_vs_exact_open_exit",
+      "n_total": 264988,
+      "n_date_differs": 38602,
+      "pct_date_differs": 0.1456745211103899,
+      "median_extension_calendar_days": 2.0,
+      "max_extension_calendar_days": 686.0,
+      "mean_extension_calendar_days": 4.841795761877623
+    },
+    {
+      "comparison": "D_row_vs_exact_open_entry",
+      "n_total": 264988,
+      "n_date_differs": 1114,
+      "pct_date_differs": 0.004203963953084668,
+      "median_extension_calendar_days": NaN,
+      "max_extension_calendar_days": NaN,
+      "mean_extension_calendar_days": NaN
+    }
+  ]
+}
