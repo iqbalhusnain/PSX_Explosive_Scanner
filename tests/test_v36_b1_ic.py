@@ -5,6 +5,7 @@ At least 120 valid numerical comparisons required for each of C and D configs.
 """
 from __future__ import annotations
 
+import json
 import numpy as np, pandas as pd
 
 import sys
@@ -36,10 +37,18 @@ def test_no_nan_counts_as_pass():
     """NaN-NaN IC pairs must be classified as NOT_EVALUABLE, never PASS."""
     manifest_path = Path('results/alpha_research_v3_6/phase_a1/independent_signal_verification_manifest.json')
     m = json.loads(manifest_path.read_text())
-    c_status = m['C']['pass'] + m['C']['fail'] + m['C']['not_evaluable']  # should sum to valid_numeric
-    d_status = m['D']['pass'] + m['D']['fail'] + m['D']['not_evaluable']
-    # passes + fails + not_evaluable should equal valid_numeric
-    assert c_status == m['C']['valid_numeric'], f'C status breakdown {c_status} != valid_numeric {m[\"C\"][\"valid_numeric\"]}'
-    assert d_status == m['D']['valid_numeric'], f'D status breakdown {d_status} != valid_numeric {m["D"]["valid_numeric"]}'
+    # total attempted dates = pass + fail + not_evaluable
+    assert m['C']['pass'] + m['C']['fail'] + m['C']['not_evaluable'] == m['C']['attempted'], (
+        f'C: pass+fail+not_evaluable ({m["C"]["pass"]+m["C"]["fail"]+m["C"]["not_evaluable"]}) != attempted ({m["C"]["attempted"]})'
+    )
+    assert m['D']['pass'] + m['D']['fail'] + m['D']['not_evaluable'] == m['D']['attempted'], (
+        f'D: pass+fail+not_evaluable ({m["D"]["pass"]+m["D"]["fail"]+m["D"]["not_evaluable"]}) != attempted ({m["D"]["attempted"]})'
+    )
+    # valid numeric IC comparisons are those that are PASS or FAIL (not NOT_EVALUABLE)
+    assert m['C']['valid_numeric'] == m['C']['pass'] + m['C']['fail'], (
+        f'C valid_numeric ({m["C"]["valid_numeric"]}) != pass+fail ({m["C"]["pass"]+m["C"]["fail"]})'
+    )
+    assert m['D']['valid_numeric'] == m['D']['pass'] + m['D']['fail'], (
+        f'D valid_numeric ({m["D"]["valid_numeric"]}) != pass+fail ({m["D"]["pass"]+m["D"]["fail"]})'
+    )
     # not_evaluable counts the NaN-NaN cases that were correctly excluded from PASS
-
