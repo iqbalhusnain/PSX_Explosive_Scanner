@@ -66,15 +66,19 @@ class LocalParquetProvider(DataProvider):
         if not fpath.exists():
             return None
         try:
-            df = pd.read_parquet(fpath).reset_index()
+            df = pd.read_parquet(fpath)
             df.columns = [str(c).lower().strip() for c in df.columns]
 
-            if "date" in df.columns:
-                df["time"] = pd.to_datetime(df["date"])
-            elif "index" in df.columns:
-                df["time"] = pd.to_datetime(df["index"])
-            else:
-                df["time"] = pd.to_datetime(df.index)
+            # Read the original index before resetting it. Row counters are
+            # otherwise interpreted as nanoseconds after 1970-01-01.
+            time_col = next(
+                (c for c in ("date", "time", "datetime", "timestamp", "index") if c in df),
+                None,
+            )
+            stamps = df[time_col] if time_col else df.index
+            if time_col in (None, "index") and pd.api.types.is_numeric_dtype(stamps.dtype):
+                return None
+            df["time"] = pd.to_datetime(stamps)
 
             if "adj close" in df.columns:
                 df["close"] = df["adj close"]
@@ -85,11 +89,18 @@ class LocalParquetProvider(DataProvider):
                 if col not in df.columns:
                     df[col] = 0
 
-            df = df[["time"] + REQUIRED_COLUMNS].dropna(subset=["close"])
-            df = df.sort_values("time").reset_index(drop=True)
+            df = df[["time"] + REQUIRED_COLUMNS].reset_index(drop=True)
+            df = df.dropna(subset=["time", "close"]).sort_values("time")
 
             if cutoff_date:
-                df = df[df["time"] <= pd.Timestamp(cutoff_date)]
+                cutoff = pd.Timestamp(cutoff_date)
+                if cutoff.tz is None:
+                    cutoff = cutoff.tz_localize(df["time"].dt.tz)
+                if cutoff_date == cutoff.date().isoformat():
+                    # Include the full local session, even for bars stamped at close.
+                    df = df[df["time"] < cutoff + pd.DateOffset(days=1)]
+                else:
+                    df = df[df["time"] <= cutoff]
 
             return df.tail(n_bars + 50).reset_index(drop=True).copy()
         except Exception:
