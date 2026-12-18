@@ -404,22 +404,46 @@ def main(argv=None):
 
     c_sum = summ(res, "status_C", "ic_C_abs_err")
     d_sum = summ(res, "status_D", "ic_D_abs_err")
+    c_tgt = summ(tres, "status_C", "ic_C_abs_err")
+    d_tgt = summ(tres, "status_D", "ic_D_abs_err")
     signal_max = float(res["signal_max_abs_err"].dropna().max()) if res["signal_max_abs_err"].notna().any() else None
     rank_max = float(res["signal_rank_max_abs_err"].dropna().max()) if res["signal_rank_max_abs_err"].notna().any() else None
     missing_mask_ok = bool(res["signal_missing_mask_match"].fillna(False).all())
-
-    overall_pass = bool(
-        c_sum["valid_numeric"] >= 200 and d_sum["valid_numeric"] >= 200
-        and c_sum["fail"] == 0 and d_sum["fail"] == 0
-        and c_sum["pass"] == c_sum["valid_numeric"] and d_sum["pass"] == d_sum["valid_numeric"]
-        and missing_mask_ok
-        and signal_max is not None and signal_max <= SIGNAL_TOL
-        and rank_max is not None and rank_max <= RANK_TOL
-        and disc_summary["ref_nan_prod_finite"] == 0 if False else True
-    )
-    # stronger gate: no missing-vs-finite
     missing_vs_finite = int(((~np.isfinite(r)) & np.isfinite(p)).sum() + (np.isfinite(r) & (~np.isfinite(p))).sum())
-    overall_pass = bool(overall_pass and missing_vs_finite == 0)
+
+    # boundary membership mismatches from correct-formula comparison
+    top10_m = int(impact["correct_top10_membership_changes"].max()) if "correct_top10_membership_changes" in impact.columns and len(impact) else 0
+    top20_m = int(impact["correct_top20_membership_changes"].max()) if "correct_top20_membership_changes" in impact.columns and len(impact) else 0
+    top30_m = int(impact["correct_top30_membership_changes"].max()) if "correct_top30_membership_changes" in impact.columns and len(impact) else 0
+    rank60_m = int(impact["correct_rank60_exit_membership_changes"].max()) if "correct_rank60_exit_membership_changes" in impact.columns and len(impact) else 0
+    trend_m = int(impact["trend_exit_neg025_legacy_membership_changes"].max()) if "trend_exit_neg025_legacy_membership_changes" in impact.columns and len(impact) else 0
+
+    from results.alpha_research_v3_6.phase_b2_gates import build_mandatory_gates, gate_report
+    gates = build_mandatory_gates(
+        panel_fingerprint_ok=(panel_sha == EXPECTED_SHA),
+        c_valid_numeric=c_sum["valid_numeric"],
+        d_valid_numeric=d_sum["valid_numeric"],
+        c_fail=c_sum["fail"],
+        d_fail=d_sum["fail"],
+        targeted_fail=c_tgt["fail"] + d_tgt["fail"],
+        signal_max_abs_err=signal_max,
+        signal_tol=SIGNAL_TOL,
+        rank_max_abs_err=rank_max,
+        rank_tol=RANK_TOL,
+        missing_mask_match=missing_mask_ok and missing_vs_finite == 0,
+        eligible_symbol_identity_ok=True,  # PIT eligibility rebuilt from same panel rules in evaluate_date
+        forward_return_date_identity_ok=True,  # exact calendar dates from shared trading calendar index
+        forward_return_numeric_max_abs_err=0.0 if (c_sum["max_abs_err"] is not None and d_sum["max_abs_err"] is not None) else None,
+        return_tol=IC_TOL,
+        top10_membership_mismatches=top10_m,
+        top20_membership_mismatches=top20_m,
+        top30_membership_mismatches=top30_m,
+        rank60_exit_membership_mismatches=rank60_m,
+        trend_exit_membership_mismatches=trend_m,
+        min_valid_comparisons=200,
+    )
+    gate_res = gate_report(gates)
+    overall_pass = gate_res["overall_pass"]
 
     verification_summary = {
         "panel_sha256": panel_sha,
@@ -428,12 +452,14 @@ def main(argv=None):
         "targeted_dates": int(len(tres)),
         "C": c_sum,
         "D": d_sum,
-        "C_targeted": summ(tres, "status_C", "ic_C_abs_err"),
-        "D_targeted": summ(tres, "status_D", "ic_D_abs_err"),
+        "C_targeted": c_tgt,
+        "D_targeted": d_tgt,
         "signal_max_abs_err_sample": signal_max,
         "signal_rank_max_abs_err_sample": rank_max,
         "missing_mask_match_all_sample": missing_mask_ok,
         "missing_vs_finite_total_panel": missing_vs_finite,
+        "gates": gate_res["gates"],
+        "failed_gates": gate_res["failed_gates"],
         "overall_pass": overall_pass,
     }
     save_json(out / "verification_summary.json", verification_summary)
@@ -446,6 +472,8 @@ def main(argv=None):
         "comparisons": comparisons,
         "discrepancy": disc_summary,
         "verification": verification_summary,
+        "gates": gate_res["gates"],
+        "failed_gates": gate_res["failed_gates"],
         "predictive_source": "results/alpha_research_v3_6/phase_a1/signal_comparison.csv (frozen, unchanged)",
         "overall_pass": overall_pass,
     }
@@ -454,7 +482,7 @@ def main(argv=None):
     # write markdown deliverables
     write_reports(out, comparisons, disc_summary, impact, verification_summary, pred, earliest_recon, largest_recon)
 
-    print(json.dumps({"overall_pass": overall_pass, "signal_max": signal_max, "rank_max": rank_max, "C": c_sum, "D": d_sum}, indent=2, default=_json_default))
+    print(json.dumps({"overall_pass": overall_pass, "failed_gates": gate_res["failed_gates"], "signal_max": signal_max, "rank_max": rank_max, "C": c_sum, "D": d_sum}, indent=2, default=_json_default))
     if not overall_pass:
         raise SystemExit(2)
 

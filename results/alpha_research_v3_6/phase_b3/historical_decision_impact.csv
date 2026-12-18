@@ -1,0 +1,18 @@
+metric,value
+panel, .private_v351_tmp/v31_research_rebuilt.parquet
+panel_sha256,24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0
+scope,PIT-eligible signal observations (eligible & Raw Close>=10 & adv20_rs_m>=10 & not extreme_move & signal not null)
+total_pit_signal_obs,264988
+centered_lt_0.0_count,94820
+centered_lt_0.0_pct,35.782
+uncentered_lt_0.0_count,0
+uncentered_lt_0.0_pct,0.0
+centered_lt_0.25_count,155881
+centered_lt_0.25_pct,58.826
+uncentered_lt_0.25_count,47637
+uncentered_lt_0.25_pct,17.977
+centered_lt_neg0.25_count,47636
+centered_lt_neg0.25_pct,17.976
+equivalence_check_centered_0.25_eq_uncentered_0.75,155881
+equivalence_check_centered_0.0_eq_uncentered_0.5,94820
+note,"Counts are threshold-crossing observations, not realized portfolio exits. A changed exit can alter subsequent holdings; full realized impact requires replay (not performed)."

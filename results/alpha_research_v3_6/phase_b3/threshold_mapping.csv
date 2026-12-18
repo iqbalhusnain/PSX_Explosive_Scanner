@@ -1,0 +1,8 @@
+config,score_col,formula,range,configured_threshold,operator,trend_exit_state,equivalent_centered_threshold,equivalent_uncentered_threshold,notes
+CONT_W30_X60_MONTHLY (research),donch_pos_252,(close-min_close_252)/(max_close_252-min_close_252)-0.5,"[-0.5,0.5]",0.0,<,disabled? NO - active midpoint exit,0.0,0.5,score is centered; trend_exit=0.0 means centered<0.0 => uncentered<0.5 (midpoint). Engine default -1.0 disables; 0.0 activates.
+CONT_W30_X60_MONTHLY (paper),donch_pos_252,(close-min_close_252)/(max_close_252-min_close_252)-0.5,"[-0.5,0.5]",0.25,<,enabled,0.25,0.75,Paper JSON and code both specify donch_pos_252 < 0.25 (centered). Equivalent to uncentered < 0.75 (loose). NOT bottom-quarter.
+CONT_W10_X40_MONTHLY (frozen candidate),donch_pos_252,(close-min_close_252)/(max_close_252-min_close_252)-0.5,"[-0.5,0.5]",0.25,<,enabled,0.25,0.75,Same scale mapping as paper: centered<0.25 => uncentered<0.75.
+CONT_W20_X40_WEEKLY,donch_pos_252,(close-min_close_252)/(max_close_252-min_close_252)-0.5,"[-0.5,0.5]",0.0,<,active midpoint exit,0.0,0.5,centered<0.0 => uncentered<0.5.
+CONT_W20_X60_BIWEEKLY_VOL,donch_pos_252,(close-min_close_252)/(max_close_252-min_close_252)-0.5,"[-0.5,0.5]",0.0,<,active midpoint exit,0.0,0.5,centered<0.0 => uncentered<0.5.
+BASE_FIXED60_N10/N20,donch_pos_252,centered close/close,"[-0.5,0.5]",-1.0,<,disabled (default),-1.0,0.0,fixed cohort; trend_exit not set in candidate (engine default -1.0 disables).
+v31_engine default,donch_close_252,(close-min_close_252)/(max_close_252-min_close_252) clipped,"[0,1]",-1.0,<,disabled (default),-1.5,-1.0,Default score_col is donch_close_252 but trend_exit default -1.0 disables.

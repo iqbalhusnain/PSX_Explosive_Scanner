@@ -1,0 +1,21 @@
+{
+  "defect": "overall_pass precedence bug in run_phase_b2_reconcile.py",
+  "expression": "overall_pass = bool((...gates...) and disc_summary['ref_nan_prod_finite'] == 0 if False else True)",
+  "note": "Python parses as ((...gates... and disc_summary['ref_nan_prod_finite']==0) if False else True), so the whole gate block is bypassed and returns True. The subsequent line ANDs with missing_vs_finite==0 only.",
+  "reproduction": {
+    "valid_numeric_C": 0,
+    "valid_numeric_D": 0,
+    "fail_C": 1,
+    "fail_D": 1,
+    "signal_max": 0.5,
+    "rank_max": 5.0,
+    "missing_mask_ok": false,
+    "ref_nan_prod_finite": 999,
+    "missing_vs_finite": 0
+  },
+  "result_before_fix": {
+    "overall_pass_before_second_line": true,
+    "overall_pass_after_second_line": true
+  },
+  "expected": false
+}
