@@ -1,0 +1,76 @@
+{
+  "defect_1_calendar_index": {
+    "reproduction": "shift cal_idx[dt] by +1 session (test-only fault injection)",
+    "signal_date": "2020-01-15",
+    "correct_ref_exit_C": "2020-04-08",
+    "prod_exit_C_with_shifted_index": "2020-04-09",
+    "failing_before": {
+      "date_mismatches_reported": 0,
+      "overall_pass": true,
+      "why": "both prod and ref derived from same cal_idx[dt] variable"
+    },
+    "passing_after": {
+      "date_mismatches_reported": 1,
+      "date_identity_gate": false,
+      "overall_pass": false,
+      "why": "ref calendar/index independent; prod calendar/index separate; mismatch detected"
+    }
+  },
+  "defect_2_empty_boundary_evidence": {
+    "reproduction": "impact = impact.iloc[:0] / empty impact table",
+    "failing_before": {
+      "top10_mismatch": 0,
+      "top20_mismatch": 0,
+      "top30_mismatch": 0,
+      "rank60_mismatch": 0,
+      "trend_mismatch": 0,
+      "overall_pass": true,
+      "why": "missing/empty boundary-impact table defaulted to zero discrepancies"
+    },
+    "passing_after": {
+      "boundary_evidence_present": false,
+      "top10_mismatch": null,
+      "trend_mismatch": null,
+      "gate_top30_membership_agreement": false,
+      "gate_trend_exit_agreement_correctly_mapped": false,
+      "overall_pass": false,
+      "why": "empty/missing mandatory evidence fails closed (None -> gate FAIL)"
+    }
+  },
+  "defect_3_missing_forward_return_error_columns": {
+    "reproduction": "remove ret_c_max_abs_err and ret_d_max_abs_err columns from nonempty results table",
+    "failing_before": {
+      "forward_return_numeric_max_abs_err": 0.0,
+      "gate_forward_return_numeric_agreement": true,
+      "overall_pass": true,
+      "why": "defaulted to 0.0 when return error columns missing but table nonempty"
+    },
+    "passing_after": {
+      "c_err": null,
+      "d_err": null,
+      "c_err_count": 0,
+      "d_err_count": 0,
+      "forward_return_numeric_max_abs_err": null,
+      "gate_forward_return_numeric_agreement": false,
+      "overall_pass": false,
+      "why": "requires separately measured nonempty numerical C and D evidence; missing => None => FAIL"
+    }
+  },
+  "defect_4_targeted_signal_error_ignored": {
+    "reproduction": "inject signal error 0.50 into targeted comparison",
+    "failing_before": {
+      "signal_max_abs_err_used": 0.0,
+      "source": "ordinary sample only",
+      "gate_signal_values_within_tolerance": true,
+      "overall_pass": true
+    },
+    "passing_after": {
+      "signal_max_abs_err_sample": 0.0,
+      "signal_max_abs_err_targeted": 0.5,
+      "signal_max_abs_err_combined": 0.5,
+      "source": "ordinary+targeted combined",
+      "gate_signal_values_within_tolerance": false,
+      "overall_pass": false
+    }
+  }
+}
