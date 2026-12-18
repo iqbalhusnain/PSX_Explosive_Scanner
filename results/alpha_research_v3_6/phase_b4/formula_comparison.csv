@@ -1,0 +1,6 @@
+name,rows,both_finite,both_nan,ref_nan_prod_finite,ref_finite_prod_nan,max_abs_err,mean_abs_err,gt_1e6,gt_1e4,gt_0_01,gt_0_10
+stored_donch_pos_252 vs independent_legacy_pos(close/close-0.5),954566,835501,119065,0,0,5.004133238895037e-07,9.045134580082969e-09,0,0,0,0
+stored_donch_close_252 vs independent_close_close_0_1,954566,835501,119065,0,0,0.0,0.0,0,0,0,0
+stored_donch_hl_252 vs independent_high_low_0_1,954566,835501,119065,0,0,0.0,0.0,0,0,0,0
+stored_donch_pos_252 vs (stored_donch_close_252 - 0.5) scale identity,954566,835501,119065,0,0,5.004133238895037e-07,9.045134580082969e-09,0,0,0,0
+stored_donch_pos_252 vs independent_close_close_0_1 (WRONG scale - demonstrates 0.5 bug),954566,835501,119065,0,0,0.5000005004133239,0.5000000000247424,835501,835501,835501,835501

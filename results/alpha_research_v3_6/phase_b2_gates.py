@@ -41,6 +41,9 @@ def build_mandatory_gates(
     def leq_tol(value: float | None, tol: float) -> bool:
         return value is not None and float(value) <= float(tol)
 
+    def zero_or_fail(v):
+        return v is not None and int(v) == 0
+
     gates = {
         "panel_fingerprint_ok": bool(panel_fingerprint_ok),
         "min_200_valid_C": int(c_valid_numeric) >= int(min_valid_comparisons),
@@ -54,11 +57,11 @@ def build_mandatory_gates(
         "eligible_symbol_identities_exact_match": bool(eligible_symbol_identity_ok),
         "forward_return_date_identities_exact_match": bool(forward_return_date_identity_ok),
         "forward_return_numeric_agreement": leq_tol(forward_return_numeric_max_abs_err, return_tol),
-        "top10_membership_agreement": int(top10_membership_mismatches) == 0,
-        "top20_membership_agreement": int(top20_membership_mismatches) == 0,
-        "top30_membership_agreement": int(top30_membership_mismatches) == 0,
-        "rank60_exit_membership_agreement": int(rank60_exit_membership_mismatches) == 0,
-        "trend_exit_agreement_correctly_mapped": int(trend_exit_membership_mismatches) == 0,
+        "top10_membership_agreement": zero_or_fail(top10_membership_mismatches),
+        "top20_membership_agreement": zero_or_fail(top20_membership_mismatches),
+        "top30_membership_agreement": zero_or_fail(top30_membership_mismatches),
+        "rank60_exit_membership_agreement": zero_or_fail(rank60_exit_membership_mismatches),
+        "trend_exit_agreement_correctly_mapped": zero_or_fail(trend_exit_membership_mismatches),
     }
     return gates
 

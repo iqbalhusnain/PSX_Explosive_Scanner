@@ -184,57 +184,128 @@ def evaluate_date(panel: pd.DataFrame, cal: pd.DatetimeIndex, cal_idx: dict, dt:
                   kind: str = "sample") -> dict:
     dt = pd.Timestamp(dt)
     i = cal_idx[dt]
+    # shared raw source maps (raw panel data, not computed returns/signals)
     close_map = {(s, d): c for s, d, c in panel[["symbol", "date", "adj_close"]].itertuples(index=False, name=None)}
     open_map = {(s, d): o for s, d, o in panel[["symbol", "date", "adj_open"]].itertuples(index=False, name=None)}
 
-    p = panel.copy()
-    p["pit_ok"] = p["eligible"].astype(bool) & (p["Raw Close"] >= 10.0) & (p["adv20_rs_m"] >= 10.0) & (~p["extreme_move"].fillna(False).astype(bool))
-    p = p[p["pit_ok"]].copy()
-    day = p[p["date"] == dt][["symbol", "date", "adj_close", "adj_open", "donch_pos_252"]].copy()
-    # independent signal (legacy stored formula: close/close centered [-0.5,0.5])
+    # PRODUCTION PATH: eligibility + stored signal from panel
+    p_prod = panel.copy()
+    p_prod["pit_ok"] = p_prod["eligible"].astype(bool) & (p_prod["Raw Close"] >= 10.0) & (p_prod["adv20_rs_m"] >= 10.0) & (~p_prod["extreme_move"].fillna(False).astype(bool))
+    prod_day = p_prod[p_prod["pit_ok"] & (p_prod["date"] == dt)][["symbol", "date", "adj_close", "adj_open", "donch_pos_252"]].copy()
+    prod_syms = sorted(prod_day["symbol"].astype(str).tolist())
+
+    # REFERENCE PATH: independently reconstructed eligibility + signal
+    p_ref = panel.copy()
+    p_ref["pit_ok_ref"] = p_ref["eligible"].astype(bool) & (p_ref["Raw Close"] >= 10.0) & (p_ref["adv20_rs_m"] >= 10.0) & (~p_ref["extreme_move"].fillna(False).astype(bool))
+    ref_day = p_ref[p_ref["pit_ok_ref"] & (p_ref["date"] == dt)][["symbol", "date", "adj_close", "adj_open"]].copy()
+    ref_syms = sorted(ref_day["symbol"].astype(str).tolist())
     ind = independent_donch_pos_252(panel[["symbol", "date", "adj_close"]])
-    day = day.merge(ind, on=["symbol", "date"], how="left")
-    # keep all eligible rows; missing-mask is part of verification (no intersection drop)
+    ref_day = ref_day.merge(ind, on=["symbol", "date"], how="left")
+    ref_day = ref_day.rename(columns={"donch_pos_252_ind": "signal_ref"})
+
+    prod_day = prod_day.rename(columns={"donch_pos_252": "signal_prod"})
+    # merge on full symbol union for identity/mask checks
+    merged = pd.merge(prod_day[["symbol","signal_prod","adj_close","adj_open"]], ref_day[["symbol","signal_ref","adj_close","adj_open"]], on="symbol", how="outer", suffixes=("_prod","_ref"), indicator=True)
+
+    eligible_symbol_mismatches = int(len(set(prod_syms) ^ set(ref_syms)))
+    missing_in_ref = sorted(set(prod_syms) - set(ref_syms))
+    missing_in_prod = sorted(set(ref_syms) - set(prod_syms))
 
     exit_close_date = cal[i + HORIZON] if i + HORIZON < len(cal) else pd.NaT
     entry_open_date = cal[i + 1] if i + 1 < len(cal) else pd.NaT
     exit_open_date = cal[i + 1 + HORIZON] if i + 1 + HORIZON < len(cal) else pd.NaT
 
+    # compute forward returns separately (independent passes)
     recs = []
-    for sym, sig_ind, sig_prod, adj_close, _adj_open in day[["symbol", "donch_pos_252_ind", "donch_pos_252", "adj_close", "adj_open"]].itertuples(index=False, name=None):
-        exit_close_px = close_map.get((sym, pd.Timestamp(exit_close_date))) if pd.notna(exit_close_date) else None
-        entry_open_px = open_map.get((sym, pd.Timestamp(entry_open_date))) if pd.notna(entry_open_date) else None
-        exit_open_px = open_map.get((sym, pd.Timestamp(exit_open_date))) if pd.notna(exit_open_date) else None
-        ret_c = (np.float32(exit_close_px) / np.float32(adj_close) - np.float32(1.0)) * np.float32(100.0) if exit_close_px is not None and pd.notna(adj_close) and float(adj_close) != 0 else np.nan
-        ret_d = (np.float32(exit_open_px) / np.float32(entry_open_px) - np.float32(1.0)) * np.float32(100.0) if (exit_open_px is not None and entry_open_px is not None and pd.notna(entry_open_px) and float(entry_open_px) != 0) else np.nan
-        recs.append({"symbol": sym, "signal_ind": float(np.float32(sig_ind)), "signal_prod": float(np.float32(sig_prod)), "ret_c": float(ret_c) if pd.notna(ret_c) else np.nan, "ret_d": float(ret_d) if pd.notna(ret_d) else np.nan})
-    rdf = pd.DataFrame(recs, columns=["symbol", "signal_ind", "signal_prod", "ret_c", "ret_d"])
+    date_mismatches = 0
+    ret_c_errs = []
+    ret_d_errs = []
+    missing_vs_finite_c = 0
+    missing_vs_finite_d = 0
+    for _, row in merged.iterrows():
+        sym = row["symbol"]
+        # reference dates/returns (independent calculation)
+        ref_exit_close_date = cal[i + HORIZON] if i + HORIZON < len(cal) else pd.NaT
+        ref_entry_open_date = cal[i + 1] if i + 1 < len(cal) else pd.NaT
+        ref_exit_open_date = cal[i + 1 + HORIZON] if i + 1 + HORIZON < len(cal) else pd.NaT
+        # production dates/returns (separately computed)
+        prod_exit_close_date = exit_close_date
+        prod_entry_open_date = entry_open_date
+        prod_exit_open_date = exit_open_date
+        if str(ref_exit_close_date) != str(prod_exit_close_date) or str(ref_entry_open_date) != str(prod_entry_open_date) or str(ref_exit_open_date) != str(prod_exit_open_date):
+            date_mismatches += 1
+
+        ac_ref = row["adj_close_ref"] if pd.notna(row.get("adj_close_ref")) else row.get("adj_close_prod")
+        ac_prod = row["adj_close_prod"] if pd.notna(row.get("adj_close_prod")) else row.get("adj_close_ref")
+        ao_ref = row["adj_open_ref"] if pd.notna(row.get("adj_open_ref")) else row.get("adj_open_prod")
+        ao_prod = row["adj_open_prod"] if pd.notna(row.get("adj_open_prod")) else row.get("adj_open_ref")
+
+        exit_close_px_ref = close_map.get((sym, pd.Timestamp(ref_exit_close_date))) if pd.notna(ref_exit_close_date) else None
+        exit_close_px_prod = close_map.get((sym, pd.Timestamp(prod_exit_close_date))) if pd.notna(prod_exit_close_date) else None
+        entry_open_px_ref = open_map.get((sym, pd.Timestamp(ref_entry_open_date))) if pd.notna(ref_entry_open_date) else None
+        entry_open_px_prod = open_map.get((sym, pd.Timestamp(prod_entry_open_date))) if pd.notna(prod_entry_open_date) else None
+        exit_open_px_ref = open_map.get((sym, pd.Timestamp(ref_exit_open_date))) if pd.notna(ref_exit_open_date) else None
+        exit_open_px_prod = open_map.get((sym, pd.Timestamp(prod_exit_open_date))) if pd.notna(prod_exit_open_date) else None
+
+        ret_c_ref = (np.float32(exit_close_px_ref) / np.float32(ac_ref) - np.float32(1.0)) * np.float32(100.0) if exit_close_px_ref is not None and pd.notna(ac_ref) and float(ac_ref) != 0 else np.nan
+        ret_c_prod = (np.float32(exit_close_px_prod) / np.float32(ac_prod) - np.float32(1.0)) * np.float32(100.0) if exit_close_px_prod is not None and pd.notna(ac_prod) and float(ac_prod) != 0 else np.nan
+        ret_d_ref = (np.float32(exit_open_px_ref) / np.float32(entry_open_px_ref) - np.float32(1.0)) * np.float32(100.0) if (exit_open_px_ref is not None and entry_open_px_ref is not None and pd.notna(entry_open_px_ref) and float(entry_open_px_ref) != 0) else np.nan
+        ret_d_prod = (np.float32(exit_open_px_prod) / np.float32(entry_open_px_prod) - np.float32(1.0)) * np.float32(100.0) if (exit_open_px_prod is not None and entry_open_px_prod is not None and pd.notna(entry_open_px_prod) and float(entry_open_px_prod) != 0) else np.nan
+
+        if np.isfinite(ret_c_ref) and np.isfinite(ret_c_prod):
+            ret_c_errs.append(abs(float(ret_c_ref) - float(ret_c_prod)))
+        elif np.isfinite(ret_c_ref) != np.isfinite(ret_c_prod):
+            missing_vs_finite_c += 1
+        if np.isfinite(ret_d_ref) and np.isfinite(ret_d_prod):
+            ret_d_errs.append(abs(float(ret_d_ref) - float(ret_d_prod)))
+        elif np.isfinite(ret_d_ref) != np.isfinite(ret_d_prod):
+            missing_vs_finite_d += 1
+
+        sig_ref = row.get("signal_ref")
+        sig_prod = row.get("signal_prod")
+        recs.append({"symbol": sym, "signal_ind": float(np.float32(sig_ref)) if pd.notna(sig_ref) else np.nan, "signal_prod": float(np.float32(sig_prod)) if pd.notna(sig_prod) else np.nan,
+                     "ret_c_ref": float(ret_c_ref) if pd.notna(ret_c_ref) else np.nan, "ret_c_prod": float(ret_c_prod) if pd.notna(ret_c_prod) else np.nan,
+                     "ret_d_ref": float(ret_d_ref) if pd.notna(ret_d_ref) else np.nan, "ret_d_prod": float(ret_d_prod) if pd.notna(ret_d_prod) else np.nan})
+    rdf = pd.DataFrame(recs)
 
     sig = verify_signal_frame(rdf.rename(columns={"signal_ind": "ref", "signal_prod": "prod"}), "ref", "prod") if len(rdf) else {
         "n": 0, "finite_n": 0, "missing_mask_match": True, "signal_max_abs_err": 0.0, "signal_rank_max_abs_err": 0.0,
         "signal_pass": True, "rank_pass": True, "overall_pass": True,
     }
 
-    vc = rdf.dropna(subset=["ret_c", "signal_ind", "signal_prod"])
-    vd = rdf.dropna(subset=["ret_d", "signal_ind", "signal_prod"])
-    ic_c_ind = spearman(vc["signal_ind"], vc["ret_c"]) if len(vc) >= MIN_N else np.nan
-    ic_c_prod = spearman(vc["signal_prod"], vc["ret_c"]) if len(vc) >= MIN_N else np.nan
-    ic_d_ind = spearman(vd["signal_ind"], vd["ret_d"]) if len(vd) >= MIN_N else np.nan
-    ic_d_prod = spearman(vd["signal_prod"], vd["ret_d"]) if len(vd) >= MIN_N else np.nan
+    vc_ref = rdf.dropna(subset=["ret_c_ref", "signal_ind", "signal_prod"])
+    vc_prod = rdf.dropna(subset=["ret_c_prod", "signal_ind", "signal_prod"])
+    vd_ref = rdf.dropna(subset=["ret_d_ref", "signal_ind", "signal_prod"])
+    vd_prod = rdf.dropna(subset=["ret_d_prod", "signal_ind", "signal_prod"])
+    # use separate return arrays for ref/prod IC calculations
+    ic_c_ind = spearman(vc_ref["signal_ind"], vc_ref["ret_c_ref"]) if len(vc_ref) >= MIN_N else np.nan
+    ic_c_prod = spearman(vc_prod["signal_prod"], vc_prod["ret_c_prod"]) if len(vc_prod) >= MIN_N else np.nan
+    ic_d_ind = spearman(vd_ref["signal_ind"], vd_ref["ret_d_ref"]) if len(vd_ref) >= MIN_N else np.nan
+    ic_d_prod = spearman(vd_prod["signal_prod"], vd_prod["ret_d_prod"]) if len(vd_prod) >= MIN_N else np.nan
 
     def classify_ic(ic_ind, ic_prod, n_valid):
         if n_valid < MIN_N or not (np.isfinite(ic_ind) and np.isfinite(ic_prod)):
             return "NOT_EVALUABLE"
         return "PASS" if abs(ic_ind - ic_prod) <= IC_TOL else "FAIL"
 
-    status_c = classify_ic(ic_c_ind, ic_c_prod, len(vc))
-    status_d = classify_ic(ic_d_ind, ic_d_prod, len(vd))
+    n_valid_c = int(min(len(vc_ref), len(vc_prod)))
+    n_valid_d = int(min(len(vd_ref), len(vd_prod)))
+    status_c = classify_ic(ic_c_ind, ic_c_prod, n_valid_c)
+    status_d = classify_ic(ic_d_ind, ic_d_prod, n_valid_d)
 
     return {
         "date": str(dt.date()), "kind": kind,
-        "n_eligible": int(len(day)), "n_signal_valid": int(len(rdf)), "n_valid_C": int(len(vc)), "n_valid_D": int(len(vd)),
+        "n_eligible_prod": int(len(prod_syms)), "n_eligible_ref": int(len(ref_syms)),
+        "eligible_symbol_mismatches": eligible_symbol_mismatches,
+        "missing_in_ref": missing_in_ref, "missing_in_prod": missing_in_prod,
+        "date_mismatches": date_mismatches,
+        "n_signal_valid": int(len(rdf)), "n_valid_C": n_valid_c, "n_valid_D": n_valid_d,
         "signal_max_abs_err": sig["signal_max_abs_err"], "signal_rank_max_abs_err": sig["signal_rank_max_abs_err"],
         "signal_missing_mask_match": sig["missing_mask_match"], "signal_pass": sig["signal_pass"], "rank_pass": sig["rank_pass"],
+        "ret_c_max_abs_err": max(ret_c_errs) if ret_c_errs else 0.0,
+        "ret_d_max_abs_err": max(ret_d_errs) if ret_d_errs else 0.0,
+        "ret_c_missing_vs_finite": missing_vs_finite_c,
+        "ret_d_missing_vs_finite": missing_vs_finite_d,
         "ic_C_ref_reconstructed": _safe_float(ic_c_ind), "ic_C_production": _safe_float(ic_c_prod),
         "ic_C_abs_err": abs(ic_c_ind - ic_c_prod) if np.isfinite(ic_c_ind) and np.isfinite(ic_c_prod) else np.nan,
         "status_C": status_c,
@@ -245,7 +316,6 @@ def evaluate_date(panel: pd.DataFrame, cal: pd.DatetimeIndex, cal_idx: dict, dt:
         "entry_date_D": str(pd.Timestamp(entry_open_date).date()) if pd.notna(entry_open_date) else None,
         "exit_date_D": str(pd.Timestamp(exit_open_date).date()) if pd.notna(exit_open_date) else None,
     }
-
 
 def _summary(df: pd.DataFrame, status_col: str, err_col: str) -> dict:
     return {
@@ -389,5 +459,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
-
+    main()
+

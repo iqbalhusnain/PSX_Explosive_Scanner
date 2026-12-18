@@ -1,0 +1,9 @@
+case,injection,result,failed_gate(s)
+A_missing_eligible_security,eligible_symbol_identity_ok=False,FAIL (runner exit 2),"eligible_symbol_identities_exact_match"
+B_incorrect_forward_entry_date,forward_return_date_identity_ok=False,FAIL (runner exit 2),"forward_return_date_identities_exact_match"
+C_incorrect_forward_exit_date,forward_return_date_identity_ok=False,FAIL (runner exit 2),"forward_return_date_identities_exact_match"
+D_corrupted_forward_return,forward_return_numeric_max_abs_err=0.5,FAIL (runner exit 2),"forward_return_numeric_agreement"
+E_missing_vs_finite_outcome,missing_mask_match=False,FAIL (runner exit 2),"missing_value_mask_exact_match"
+F_changed_portfolio_selection_boundary,top30_membership_mismatches=1,FAIL (runner exit 2),"top30_membership_agreement"
+G_empty_mandatory_comparison_table,"c_valid_numeric=0,d_valid_numeric=0,signal/rank/return=None,top10=None",FAIL (runner exit 2),"min_200_valid_C;min_200_valid_D;signal_values_within_tolerance;signal_ranks_reconciled;forward_return_numeric_agreement;top10_membership_agreement (and other missing-evidence gates)"
+control_valid_case,all valid inputs,PASS (runner exit 0),""
