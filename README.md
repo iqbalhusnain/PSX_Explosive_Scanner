@@ -32,7 +32,9 @@ Requires Python 3.10+.
 
 The scanner is **source-agnostic**. It reads any local directory of
 `<SYMBOL>.parquet` files that contain `open`, `high`, `low`, `close`, `volume`
-and a date (or index) column. No data is bundled, and no data is ever committed.
+and a timestamp (`date`, `time`, `datetime`, `timestamp`, `index` or a
+date-like DataFrame index). Numeric row indices are not dates.
+`--cutoff YYYY-MM-DD` includes the entire day in the file's timezone.
 
 Set the directory with an environment variable (or a `.env` file copied from
 `.env.example`):
@@ -86,7 +88,7 @@ All settings come from environment variables, so nothing local is hard-coded:
 | `SCANNER_OUTPUT_DIR` | `explosive_scan_output` | Where `--export` writes |
 | `SCANNER_HISTORY_DIR` | `<output_dir>/scan_history` | Parquet history store |
 | `SCANNER_MIN_LIQUIDITY_VALUE` | `10000000` | Minimum avg daily value traded |
-| `SCANNER_MAX_STALE_DAYS` | `3` | Drop symbols older than this |
+| `SCANNER_MAX_STALE_DAYS` | `3` | Maximum age in calendar days as of the cutoff or today |
 | `SCANNER_WORKERS` | `12` | Parallel loaders |
 
 ## Privacy / what is deliberately excluded

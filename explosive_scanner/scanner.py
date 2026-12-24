@@ -43,10 +43,11 @@ def get_latest_indicators(
 
     last = indicators.iloc[-1]
 
-    # Staleness guard.
-    ref_date = pd.Timestamp(cutoff_date) if cutoff_date else pd.Timestamp.now()
-    last_date = indicators["time"].iloc[-1]
-    if (ref_date - last_date).days > settings.max_stale_days * 1.5:
+    # Measure age in calendar days in the bar's timezone, not elapsed hours.
+    last_date = pd.Timestamp(indicators["time"].iloc[-1])
+    ref_date = pd.Timestamp(cutoff_date) if cutoff_date else pd.Timestamp.now(tz=last_date.tz)
+    age = (ref_date.date() - last_date.date()).days
+    if age < 0 or age > settings.max_stale_days:
         return None
 
     # Liquidity floor.

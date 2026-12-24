@@ -9,12 +9,15 @@ import numpy as np
 import pandas as pd
 
 
-def rolling_atr(df: pd.DataFrame, window: int = 14) -> pd.Series:
+def _true_range(df: pd.DataFrame) -> pd.Series:
     high_low = df["high"] - df["low"]
     high_close = (df["high"] - df["close"].shift()).abs()
     low_close = (df["low"] - df["close"].shift()).abs()
-    true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
-    return true_range.rolling(window).mean()
+    return pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+
+
+def rolling_atr(df: pd.DataFrame, window: int = 14) -> pd.Series:
+    return _true_range(df).rolling(window).mean()
 
 
 def compute_indicators(df: pd.DataFrame) -> pd.DataFrame | None:
@@ -25,7 +28,8 @@ def compute_indicators(df: pd.DataFrame) -> pd.DataFrame | None:
     df = df.copy()
 
     # 1. ATR
-    df["atr"] = rolling_atr(df, 14)
+    true_range = _true_range(df)
+    df["atr"] = true_range.rolling(14).mean()
 
     # 2. Trailing volatility (annualised realised volatility)
     df["daily_ret"] = df["close"].pct_change()
@@ -51,8 +55,8 @@ def compute_indicators(df: pd.DataFrame) -> pd.DataFrame | None:
     df["pct_52w"] = ((df["close"] - df["low_52w"]) / rng * 100).clip(0, 100)
 
     # 6. ATR ratio (5-bar vs 20-bar)
-    df["atr_5"] = df["atr"].rolling(5).mean()
-    df["atr_20"] = df["atr"].rolling(20).mean()
+    df["atr_5"] = true_range.rolling(5).mean()
+    df["atr_20"] = true_range.rolling(20).mean()
     df["atr_ratio_5_20"] = df["atr_5"] / df["atr_20"].replace(0, np.nan)
 
     # 7. Volume z-score (context only)

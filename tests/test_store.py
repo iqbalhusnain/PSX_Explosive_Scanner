@@ -54,6 +54,31 @@ def test_column_projection_and_empty_store(tmp_path):
     assert projected.height == 3
 
 
+def test_projected_load_keeps_only_latest_score_per_key(tmp_path):
+    store = ScanStore(str(tmp_path / "history"))
+    store.append(_rows())
+    store.append({"date": "2026-12-14", "symbol": "AAA", "explosive_score": 55.0})
+
+    scores = store.load(columns=["explosive_score"], symbols="AAA")
+    assert scores.to_dict(as_series=False) == {"explosive_score": [40.0, 55.0]}
+    physical = store.load(columns=["explosive_score"], symbols="AAA", dedupe=False)
+    assert physical.height == 3
+
+
+def test_projection_uses_the_full_intraday_key(tmp_path):
+    store = ScanStore(
+        str(tmp_path / "history_1h"),
+        time_col="scan_time",
+        key=("scan_time", "rank", "symbol"),
+    )
+    row = {"scan_time": "2026-12-14 10:00:00", "symbol": "AAA", "rank": 1, "score": 2}
+    store.append([row, {**row, "rank": 2, "score": 1}])
+    store.append({**row, "score": 3})
+
+    projected = store.load(columns=["symbol", "score"])
+    assert projected.to_dicts() == [{"symbol": "AAA", "score": 1}, {"symbol": "AAA", "score": 3}]
+
+
 def test_schema_growth_is_unified(tmp_path):
     store = ScanStore(str(tmp_path / "history"))
     store.append(_rows())

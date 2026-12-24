@@ -283,11 +283,21 @@ def fold_for_date(d, folds):
     return None
 
 
+def _signal_quintiles(work, signal):
+    """Assign groups at the signal date, before looking at outcome availability."""
+    def assign(values):
+        if values.count() < MIN_N or values.nunique() < 5:
+            return np.nan
+        return pd.qcut(values.rank(method='first'), 5, labels=False) + 1
+
+    return work.groupby('date')[signal].transform(assign)
+
+
 def quantile_rows_for(work, signal, ret_col, config_name):
     rows = []
-    q = work.dropna(subset=[signal, ret_col]).copy()
-    q['q'] = q.groupby('date')[signal].transform(lambda x: pd.qcut(x.rank(method='first'), 5, labels=[1,2,3,4,5]) if x.nunique() >= 5 else np.nan)
-    q = q.dropna(subset=['q'])
+    q = work[['date', ret_col]].copy()
+    q['q'] = _signal_quintiles(work, signal)
+    q = q.dropna(subset=['q', ret_col])
     q['q'] = q['q'].astype(int)
     # pooled-stock (original style)
     pooled = q.groupby('q')[ret_col].mean()
@@ -296,7 +306,16 @@ def quantile_rows_for(work, signal, ret_col, config_name):
     by_date = per_date.groupby('q')[ret_col].mean()
     for qi in [1,2,3,4,5]:
         rows.append({'config': config_name, 'quantile': qi, 'mean_fwd_ret_pct_date_weighted': float(by_date.get(qi, np.nan)), 'mean_fwd_ret_pct_pooled_stock': float(pooled.get(qi, np.nan)), 'n_stock_obs': int((q['q']==qi).sum()), 'n_dates': int(per_date[per_date['q']==qi]['date'].nunique())})
-    rows.append({'config': config_name, 'quantile': 'Q5-Q1_spread', 'mean_fwd_ret_pct_date_weighted': float(by_date.get(5,np.nan)-by_date.get(1,np.nan)), 'mean_fwd_ret_pct_pooled_stock': float(pooled.get(5,np.nan)-pooled.get(1,np.nan)), 'n_stock_obs': int(len(q)), 'n_dates': int(q['date'].nunique())})
+    # A whole tail can be unobservable. Compare Q5 and Q1 on common dates only.
+    paired = per_date.pivot(index='date', columns='q', values=ret_col).reindex(columns=[1, 5]).dropna()
+    matched = q[q['date'].isin(paired.index)]
+    paired_pooled = matched.groupby('q')[ret_col].mean()
+    rows.append({
+        'config': config_name, 'quantile': 'Q5-Q1_spread',
+        'mean_fwd_ret_pct_date_weighted': float((paired[5] - paired[1]).mean()),
+        'mean_fwd_ret_pct_pooled_stock': float(paired_pooled.get(5, np.nan) - paired_pooled.get(1, np.nan)),
+        'n_stock_obs': len(matched), 'n_dates': len(paired),
+    })
     mono = float(pd.Series({qi: by_date.get(qi,np.nan) for qi in [1,2,3,4,5]}).reset_index().corr(method='spearman').iloc[0,1]) if by_date.reindex([1,2,3,4,5]).notna().all() else np.nan
     rows.append({'config': config_name, 'quantile': 'monotonicity_spearman', 'mean_fwd_ret_pct_date_weighted': mono, 'mean_fwd_ret_pct_pooled_stock': float(pd.Series({qi: pooled.get(qi,np.nan) for qi in [1,2,3,4,5]}).reset_index().corr(method='spearman').iloc[0,1]) if pooled.reindex([1,2,3,4,5]).notna().all() else np.nan, 'n_stock_obs': int(len(q)), 'n_dates': int(q['date'].nunique())})
     return rows
@@ -351,9 +370,8 @@ def fold_rows_for(config_name, work, signal, ret_col, folds, mode='descriptive')
 def missing_outcome_rows(work, config_name, ret_col, missing_col, signal=SIGNAL):
     rows = []
     d = work.copy()
-    d['q'] = d.groupby('date')[signal].transform(lambda x: pd.qcut(x.rank(method='first'), 5, labels=[1,2,3,4,5]) if x.dropna().nunique() >= 5 else np.nan)
+    d['q'] = _signal_quintiles(d, signal)
     total = len(d)
-    miss = d[d[ret_col].isna()]
     for reason, g in d.groupby(d[missing_col] if missing_col in d.columns else pd.Series('n/a', index=d.index)):
         rows.append({'config':config_name,'reason':reason,'n':int(len(g)),'pct':float(len(g)/total) if total else np.nan})
     # by quintile missingness
@@ -487,6 +505,7 @@ def write_reports(out, summary, common, annual, folds_df, quant, missing, ext_su
         fp.append(_md_table(sub, float_fmt='.6f'))
         fp.append('')
     fp.append('## Quintiles (date-weighted; pooled-stock also reported in CSV)')
+    fp.append(f'Each date requires at least {MIN_N} signals and five distinct values. Groups are assigned before missing returns are excluded. Q5-Q1 uses dates with observations in both tails.')
     for cfg in ['A_legacy_row_based','B_corrected_pit_row_based','C_corrected_pit_exact_calendar_close_close','D_corrected_pit_exact_calendar_next_open_open']:
         sub = quant[quant['config']==cfg][['quantile','mean_fwd_ret_pct_date_weighted','mean_fwd_ret_pct_pooled_stock','n_stock_obs','n_dates']]
         fp.append(f'### {cfg}')
@@ -571,7 +590,7 @@ def main():
         annual_rows.extend(annual_rows_for(name, s))
         fold_rows.extend(fold_rows_for(name, work.dropna(subset=[ret_col]), SIGNAL, ret_col, folds, mode='descriptive'))
         fold_rows.extend(fold_rows_for(name, work.dropna(subset=[ret_col]), SIGNAL, ret_col, folds, mode='boundary_clean'))
-        quant_rows.extend(quantile_rows_for(work.dropna(subset=[ret_col]), SIGNAL, ret_col, name))
+        quant_rows.extend(quantile_rows_for(work, SIGNAL, ret_col, name))
         if miss_col:
             missing_rows.extend(missing_outcome_rows(work, name, ret_col, miss_col))
         else:

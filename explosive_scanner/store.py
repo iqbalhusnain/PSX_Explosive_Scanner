@@ -367,8 +367,11 @@ class ScanStore:
 
         selected = list(columns) if columns is not None else list(target)
         needed = list(selected)
-        if dedupe and "saved_seq" in target and "saved_seq" not in needed:
-            needed.append("saved_seq")
+        if dedupe:
+            # Keep the full row identity until newest-wins has been applied.
+            for name in (*self.key, "saved_seq"):
+                if name in target and name not in needed:
+                    needed.append(name)
 
         files = self._files()
         if not files:
