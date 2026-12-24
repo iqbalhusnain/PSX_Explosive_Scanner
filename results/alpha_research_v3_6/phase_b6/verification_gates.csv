@@ -1,0 +1,18 @@
+gate,pass,observed,threshold,evaluable_count,failure_reason
+panel_fingerprint_ok,True,SHA256 match (24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0),exact SHA256 match to expected private panel,1 panel file,
+min_200_valid_C,True,238,>= 200 valid numeric C comparisons,"attempted=240, valid_numeric=238, not_evaluable=2",
+min_200_valid_D,True,238,>= 200 valid numeric D comparisons,"attempted=240, valid_numeric=238, not_evaluable=2",
+zero_fail_C,True,0,== 0 C failures,"valid_numeric=238, pass=238, fail=0",
+zero_fail_D,False,4,== 0 D failures,"valid_numeric=238, pass=234, fail=4",4 D comparisons exceeded IC_TOL=5e-05: 2016-09-06 (0.000198575258); 2021-06-29 (0.0001386171535); 2023-11-24 (8.682533347e-05); 2025-03-11 (0.000175844947). Each is a genuine float32 production-return vs float64 reference rank/tie difference; tolerances were not relaxed and observations were not excluded.
+zero_fail_targeted,True,0,== 0 targeted failures (C and D combined),targeted C valid=31 (fail=0); targeted D valid=31 (fail=0),
+signal_values_within_tolerance,True,5.066394805908203e-07,<= 1e-06,"combined 274 date evaluations (sample=240, targeted=34)",
+signal_ranks_reconciled,True,1.0,<= 1.0,combined 274 date evaluations,
+missing_value_mask_exact_match,True,signal mask all match=True; C missing-vs-finite=0; D missing-vs-finite=0,exact mask match; zero missing-vs-finite,combined 274 date evaluations; 50903 finite return comparisons; panel-level missing_vs_finite=0,
+eligible_symbol_identities_exact_match,True,0,== 0 eligible-symbol mismatches,combined 274 date evaluations,
+forward_return_date_identities_exact_match,True,0,== 0 forward-date mismatches,combined 274 date evaluations; production output dates and calendars checked against independent reference dates,
+forward_return_numeric_agreement,False,3.5212839861742395e-05,<= 1e-06,C comparisons=25498 (max abs err=1.8242184637529132e-05); D comparisons=25405 (max abs err=3.5212839861742395e-05); 270/274 date rows exceed RET_TOL,"Observed combined max abs return error 3.5212839861742395e-05 > RET_TOL=1e-06 (C max=1.8242184637529132e-05, D max=3.5212839861742395e-05; 270/274 date rows exceed tolerance). Production output columns are computed in float32 from the float32 source panel; the independent reference computes returns in float64 from the same raw source prices. All 5 production-output corruption regressions still fail under this verifier."
+top10_membership_agreement,True,0,== 0 membership changes,200 boundary-impact dates (n_eligible 47..191),
+top20_membership_agreement,True,0,== 0 membership changes,200 boundary-impact dates,
+top30_membership_agreement,True,0,== 0 membership changes,200 boundary-impact dates,
+rank60_exit_membership_agreement,True,0,== 0 membership changes,200 boundary-impact dates,
+trend_exit_agreement_correctly_mapped,True,0,== 0 membership changes (both thresholds strict <),"200 boundary-impact dates; research centered<0.00=0, uncentered<0.50=0, precision_diff=0; paper centered<0.25=0, uncentered<0.75=0, precision_diff=0",

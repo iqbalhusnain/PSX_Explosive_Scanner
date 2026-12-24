@@ -1,0 +1,284 @@
+{
+  "panel_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+  "tolerances": {
+    "signal": 1e-06,
+    "rank": 1.0,
+    "return": 1e-06,
+    "ic": 5e-05,
+    "identity": "exact"
+  },
+  "sample_dates": 240,
+  "targeted_dates": 34,
+  "C": {
+    "attempted": 240,
+    "valid_numeric": 238,
+    "pass": 238,
+    "fail": 0,
+    "not_evaluable": 2,
+    "max_abs_err": 3.3874686075942295e-05
+  },
+  "D": {
+    "attempted": 240,
+    "valid_numeric": 238,
+    "pass": 234,
+    "fail": 4,
+    "not_evaluable": 2,
+    "max_abs_err": 0.00019857525796734832
+  },
+  "C_targeted": {
+    "attempted": 34,
+    "valid_numeric": 31,
+    "pass": 31,
+    "fail": 0,
+    "not_evaluable": 3,
+    "max_abs_err": 3.3874686075942295e-05
+  },
+  "D_targeted": {
+    "attempted": 34,
+    "valid_numeric": 31,
+    "pass": 31,
+    "fail": 0,
+    "not_evaluable": 3,
+    "max_abs_err": 1.541948879763e-05
+  },
+  "signal_max_abs_err_sample": 5.066394805908203e-07,
+  "signal_rank_max_abs_err_sample": 1.0,
+  "missing_mask_match_all_sample": true,
+  "missing_vs_finite_total_panel": 0,
+  "gates": {
+    "panel_fingerprint_ok": true,
+    "min_200_valid_C": true,
+    "min_200_valid_D": true,
+    "zero_fail_C": true,
+    "zero_fail_D": false,
+    "zero_fail_targeted": true,
+    "signal_values_within_tolerance": true,
+    "signal_ranks_reconciled": true,
+    "missing_value_mask_exact_match": true,
+    "eligible_symbol_identities_exact_match": true,
+    "forward_return_date_identities_exact_match": true,
+    "forward_return_numeric_agreement": false,
+    "top10_membership_agreement": true,
+    "top20_membership_agreement": true,
+    "top30_membership_agreement": true,
+    "rank60_exit_membership_agreement": true,
+    "trend_exit_agreement_correctly_mapped": true
+  },
+  "failed_gates": [
+    "zero_fail_D",
+    "forward_return_numeric_agreement"
+  ],
+  "overall_pass": false,
+  "panel_sha256_verified": true,
+  "return_comparison": {
+    "ret_c_max_abs_err": 1.8242184637529132e-05,
+    "ret_d_max_abs_err": 3.5212839861742395e-05,
+    "combined_max_abs_err": 3.5212839861742395e-05,
+    "ret_tol": 1e-06,
+    "ret_c_err_count": 25498,
+    "ret_d_err_count": 25405,
+    "total_finite_comparisons": 50903,
+    "ret_c_missing_vs_finite": 0,
+    "ret_d_missing_vs_finite": 0,
+    "date_rows_exceeding_ret_tol": 270,
+    "total_date_rows": 274
+  },
+  "identity_evidence": {
+    "eligible_symbol_mismatches_total": 0,
+    "date_mismatches_total": 0
+  },
+  "ic_failure_detail": {
+    "failing_D_dates": [
+      {
+        "date": "2016-09-06",
+        "kind": "sample",
+        "n_valid_D": 98,
+        "ic_D_ref_reconstructed": 0.157627089898907,
+        "ic_D_production": 0.1578256651568744,
+        "ic_D_abs_err": 0.0001985752579673,
+        "ret_d_max_abs_err": 6.774191163572141e-06
+      },
+      {
+        "date": "2021-06-29",
+        "kind": "sample",
+        "n_valid_D": 123,
+        "ic_D_ref_reconstructed": 0.0236810029606178,
+        "ic_D_production": 0.0235423858071285,
+        "ic_D_abs_err": 0.0001386171534893,
+        "ret_d_max_abs_err": 5.124811197632084e-06
+      },
+      {
+        "date": "2023-11-24",
+        "kind": "sample",
+        "n_valid_D": 120,
+        "ic_D_ref_reconstructed": 0.2194176320112483,
+        "ic_D_production": 0.219330806677781,
+        "ic_D_abs_err": 8.68253334672664e-05,
+        "ret_d_max_abs_err": 5.271223212588438e-06
+      },
+      {
+        "date": "2025-03-11",
+        "kind": "sample",
+        "n_valid_D": 113,
+        "ic_D_ref_reconstructed": 0.2838535818647474,
+        "ic_D_production": 0.2840294268117931,
+        "ic_D_abs_err": 0.0001758449470457,
+        "ret_d_max_abs_err": 1.0356130729860524e-05
+      }
+    ],
+    "ic_tol": 5e-05
+  },
+  "boundary_impact": {
+    "rows": 200,
+    "n_eligible_min": 47,
+    "n_eligible_max": 191,
+    "top10_membership_changes_max": 0,
+    "top20_membership_changes_max": 0,
+    "top30_membership_changes_max": 0,
+    "rank60_exit_membership_changes_max": 0,
+    "trend_research_centered_lt_0_max": 0,
+    "trend_research_uncentered_lt_050_max": 0,
+    "trend_research_precision_diff_max": 0,
+    "trend_paper_centered_lt_025_max": 0,
+    "trend_paper_uncentered_lt_075_max": 0,
+    "trend_paper_precision_diff_max": 0
+  },
+  "gate_details": {
+    "panel_fingerprint_ok": {
+      "observed": "SHA256 match (24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0)",
+      "threshold": "exact SHA256 match to expected private panel",
+      "evaluable_count": "1 panel file",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "min_200_valid_C": {
+      "observed": 238,
+      "threshold": ">= 200 valid numeric C comparisons",
+      "evaluable_count": "attempted=240, valid_numeric=238, not_evaluable=2",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "min_200_valid_D": {
+      "observed": 238,
+      "threshold": ">= 200 valid numeric D comparisons",
+      "evaluable_count": "attempted=240, valid_numeric=238, not_evaluable=2",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "zero_fail_C": {
+      "observed": 0,
+      "threshold": "== 0 C failures",
+      "evaluable_count": "valid_numeric=238, pass=238, fail=0",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "zero_fail_D": {
+      "observed": 4,
+      "threshold": "== 0 D failures",
+      "evaluable_count": "valid_numeric=238, pass=234, fail=4",
+      "pass": false,
+      "failure_reason": "4 D comparisons exceeded IC_TOL=5e-05: 2016-09-06 (0.000198575258); 2021-06-29 (0.0001386171535); 2023-11-24 (8.682533347e-05); 2025-03-11 (0.000175844947). Each is a genuine float32 production-return vs float64 reference rank/tie difference; tolerances were not relaxed and observations were not excluded."
+    },
+    "zero_fail_targeted": {
+      "observed": 0,
+      "threshold": "== 0 targeted failures (C and D combined)",
+      "evaluable_count": "targeted C valid=31 (fail=0); targeted D valid=31 (fail=0)",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "signal_values_within_tolerance": {
+      "observed": 5.066394805908203e-07,
+      "threshold": "<= 1e-06",
+      "evaluable_count": "combined 274 date evaluations (sample=240, targeted=34)",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "signal_ranks_reconciled": {
+      "observed": 1.0,
+      "threshold": "<= 1.0",
+      "evaluable_count": "combined 274 date evaluations",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "missing_value_mask_exact_match": {
+      "observed": "signal mask all match=True; C missing-vs-finite=0; D missing-vs-finite=0",
+      "threshold": "exact mask match; zero missing-vs-finite",
+      "evaluable_count": "combined 274 date evaluations; 50903 finite return comparisons; panel-level missing_vs_finite=0",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "eligible_symbol_identities_exact_match": {
+      "observed": 0,
+      "threshold": "== 0 eligible-symbol mismatches",
+      "evaluable_count": "combined 274 date evaluations",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "forward_return_date_identities_exact_match": {
+      "observed": 0,
+      "threshold": "== 0 forward-date mismatches",
+      "evaluable_count": "combined 274 date evaluations; production output dates and calendars checked against independent reference dates",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "forward_return_numeric_agreement": {
+      "observed": 3.5212839861742395e-05,
+      "threshold": "<= 1e-06",
+      "evaluable_count": "C comparisons=25498 (max abs err=1.8242184637529132e-05); D comparisons=25405 (max abs err=3.5212839861742395e-05); 270/274 date rows exceed RET_TOL",
+      "pass": false,
+      "failure_reason": "Observed combined max abs return error 3.5212839861742395e-05 > RET_TOL=1e-06 (C max=1.8242184637529132e-05, D max=3.5212839861742395e-05; 270/274 date rows exceed tolerance). Production output columns are computed in float32 from the float32 source panel; the independent reference computes returns in float64 from the same raw source prices. All 5 production-output corruption regressions still fail under this verifier."
+    },
+    "top10_membership_agreement": {
+      "observed": 0,
+      "threshold": "== 0 membership changes",
+      "evaluable_count": "200 boundary-impact dates (n_eligible 47..191)",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "top20_membership_agreement": {
+      "observed": 0,
+      "threshold": "== 0 membership changes",
+      "evaluable_count": "200 boundary-impact dates",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "top30_membership_agreement": {
+      "observed": 0,
+      "threshold": "== 0 membership changes",
+      "evaluable_count": "200 boundary-impact dates",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "rank60_exit_membership_agreement": {
+      "observed": 0,
+      "threshold": "== 0 membership changes",
+      "evaluable_count": "200 boundary-impact dates",
+      "pass": true,
+      "failure_reason": ""
+    },
+    "trend_exit_agreement_correctly_mapped": {
+      "observed": 0,
+      "threshold": "== 0 membership changes (both thresholds strict <)",
+      "evaluable_count": "200 boundary-impact dates; research centered<0.00=0, uncentered<0.50=0, precision_diff=0; paper centered<0.25=0, uncentered<0.75=0, precision_diff=0",
+      "pass": true,
+      "failure_reason": ""
+    }
+  },
+  "failure_diagnosis": {
+    "summary": "Actual production forward-return columns are float32 because the private panel's adj_close/adj_open columns are float32 and add_exact_calendar_returns performs float32 Series arithmetic. The independent reference computes the same formula from the same raw prices in float64. Return differences up to the observed combined max exceed frozen RET_TOL=1e-6, and float32 quantization creates rank/tie differences that push 4 D-date IC comparisons above frozen IC_TOL=5e-5. This is a genuine production-output precision mismatch exposed by comparing actual production output columns rather than reconstructing production returns in float64.",
+    "tolerances_relaxed": false,
+    "observations_excluded": false,
+    "gates_redefined": false,
+    "root_cause_classification": "float32 production return arithmetic vs float64 independent reference"
+  },
+  "phases_not_executed": [
+    "Phase 2: nine frozen portfolio replays (not started; Phase 1 mandatory gate failure)",
+    "Phase 3: independent accounting reconciliation (not started)",
+    "Phase 4: baseline reproduction (not started)",
+    "Phase 5: economic results (not started)",
+    "Phase 6: cost-stress anomaly decomposition (not started)",
+    "Phase 7: portfolio deliverables (not produced; failure evidence preserved instead)",
+    "Phase 8: no portfolio-results commit; verification evidence committed/pushed only if CI green"
+  ],
+  "verdict": "FAIL - STOPPED BEFORE PORTFOLIO REPLAYS"
+}

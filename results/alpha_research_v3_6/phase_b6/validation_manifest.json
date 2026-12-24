@@ -1,0 +1,100 @@
+{
+  "assignment": "V3.6-B.6 Part 2 Phase 1 historical verification",
+  "status": "FAILED_MANDATORY_GATES_STOPPED_BEFORE_PORTFOLIO_REPLAYS",
+  "baseline_commit": "33c5f712de5863bd06e68ba6afe60d600ae615d9",
+  "generated_from_git_head": "33c5f712de5863bd06e68ba6afe60d600ae615d9",
+  "branch": "main",
+  "panel": {
+    "path_relative": ".private_v351_tmp/v31_research_rebuilt.parquet",
+    "sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+    "expected_sha256": "24d2a1f7caf9864fb8b029f2d45c67cf4955875b6a05cfd249bc2be1fd2865d0",
+    "verified": true,
+    "committed": false
+  },
+  "frozen_tolerances": {
+    "signal": 1e-06,
+    "rank": 1.0,
+    "return": 1e-06,
+    "ic": 5e-05,
+    "identity": "exact"
+  },
+  "evaluation": {
+    "sample_dates": 240,
+    "targeted_dates": 34,
+    "sample_definition": "deterministic seed=20261217; 240 sample date rows (200 random valid dates + 40 deterministic extras) and 34 targeted dates"
+  },
+  "inputs_for_report": {
+    "run_dir": "results/alpha_research_v3_6/phase_b6/historical_verification",
+    "reconcile_outputs_committed": [
+      "independent_verification_dates.csv",
+      "selection_boundary_impact.csv"
+    ],
+    "reconcile_outputs_kept_local_only": [
+      "discrepancy_detail.json",
+      "validation_manifest.json",
+      "formula_comparison.csv",
+      "discrepancy_summary.csv",
+      "predictive_comparison.csv"
+    ]
+  },
+  "commands": [
+    "python results/alpha_research_v3_6/run_phase_b2_reconcile.py --panel .private_v351_tmp/v31_research_rebuilt.parquet --out results/alpha_research_v3_6/phase_b6/historical_verification",
+    "python results/alpha_research_v3_6/phase_b6/build_historical_verification_report.py"
+  ],
+  "code_sha256": {
+    "results/alpha_research_v3_6/run_phase_a1_predictive.py": "babdff1c6645170662daac8695d460061a3bf3dc3af498aae18809b37a31e2a3",
+    "results/alpha_research_v3_6/run_phase_a1_independent_verify.py": "16343096a9bf8f4318444f16605b2010ce376ab3dd388b408deda98843cb726e",
+    "results/alpha_research_v3_6/run_phase_b2_reconcile.py": "0eb714c593d45928326b96880ff24ccf440d3b21c2a239f05620a8c96e0ecc2e",
+    "results/alpha_research_v3_6/phase_b2_gates.py": "9b43182a8ebb61639cdb4503fda8415c3a0757f905e10f5f52539fdbaa3ddd0b",
+    "results/alpha_research_v3_6/phase_b6/build_historical_verification_report.py": "15c94780e90e23d2da121c3dad70cb4e199918e4bde2eacf3e4b0e839655afa7",
+    "results/alpha_research_v3_6/FROZEN_VALIDATION_PROTOCOL.md": "61889210acca4176cf263436367abcbbce9cd93d3ff5c860612b3460768bb443",
+    "results/alpha_research_v3_6/phase_b4/FROZEN_THRESHOLD_MAPPING.md": "9c54d803c038a936b2a2a532da7736b68b2304a9d6a2bb637b478ea184fd7a51"
+  },
+  "dependencies": {
+    "python": "3.13.15",
+    "numpy": "2.3.5",
+    "pandas": "2.3.3",
+    "scipy": "1.18.0",
+    "pyarrow": "25.0.0"
+  },
+  "result": {
+    "overall_pass": false,
+    "failed_gates": [
+      "zero_fail_D",
+      "forward_return_numeric_agreement"
+    ],
+    "gates": {
+      "panel_fingerprint_ok": true,
+      "min_200_valid_C": true,
+      "min_200_valid_D": true,
+      "zero_fail_C": true,
+      "zero_fail_D": false,
+      "zero_fail_targeted": true,
+      "signal_values_within_tolerance": true,
+      "signal_ranks_reconciled": true,
+      "missing_value_mask_exact_match": true,
+      "eligible_symbol_identities_exact_match": true,
+      "forward_return_date_identities_exact_match": true,
+      "forward_return_numeric_agreement": false,
+      "top10_membership_agreement": true,
+      "top20_membership_agreement": true,
+      "top30_membership_agreement": true,
+      "rank60_exit_membership_agreement": true,
+      "trend_exit_agreement_correctly_mapped": true
+    },
+    "verdict": "FAIL - STOPPED BEFORE PORTFOLIO REPLAYS"
+  },
+  "phases_executed": [
+    "Phase 1: historical independent verification (failed mandatory gates)"
+  ],
+  "phases_not_executed": [
+    "Phase 2: nine frozen portfolio replays (not started; Phase 1 mandatory gate failure)",
+    "Phase 3: independent accounting reconciliation (not started)",
+    "Phase 4: baseline reproduction (not started)",
+    "Phase 5: economic results (not started)",
+    "Phase 6: cost-stress anomaly decomposition (not started)",
+    "Phase 7: portfolio deliverables (not produced; failure evidence preserved instead)",
+    "Phase 8: no portfolio-results commit; verification evidence committed/pushed only if CI green"
+  ],
+  "privacy": "Aggregate verification outputs only; private panel and security-level detail stay local/untracked."
+}
